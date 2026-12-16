@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Friday Reel</title>
+<style>
+:root{--bg:#1c1140;--card:#2b1b5c;--pop:#ffb62e}
+[data-theme=ocean]{--bg:#061d2b;--card:#0d3348;--pop:#4fe0d0}
+[data-theme=ember]{--bg:#220c10;--card:#44161d;--pop:#ff7a59}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:#fff6e5;font:16px/1.5 system-ui,sans-serif;transition:background .4s}
+main{max-width:1150px;margin:auto;padding:16px;display:flex;flex-wrap:wrap;gap:16px}header{width:100%}h1{margin:0}
+#left{flex:3 1 520px;min-width:0}#side{flex:1 1 260px;background:var(--card);border-radius:16px;padding:12px}
+.screen{aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden}.screen iframe,.screen video{width:100%;height:100%;border:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--pop);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button:hover{filter:brightness(1.3)}input{flex:1;min-width:0}
+#cams video{width:150px;height:110px;object-fit:cover;border-radius:12px;background:#000}
+.external-panel{width:100%;background:var(--card);border:1px solid color-mix(in srgb,var(--pop),transparent 35%);border-radius:14px;padding:12px;margin:8px 0}
+.external-panel h3{margin:0 0 6px}.external-panel p{margin:6px 0;color:#e8dcff;overflow-wrap:anywhere}.external-actions{display:flex;gap:8px;flex-wrap:wrap}.external-actions button.primary{background:var(--pop);color:#21133d;font-weight:700}
+#sharedExternal{font-size:.9rem}
+#log{height:300px;overflow-y:auto;overflow-wrap:anywhere}
+.fly{position:fixed;bottom:0;font-size:2.4rem;animation:up 2.5s forwards}@keyframes up{to{transform:translateY(-80vh);opacity:0}}
+</style></head><body><main>
+<header><h1>Friday Reel</h1><div id="status" role="status">Enter your name to start</div></header>
+<div class="row" id="lobby"><input id="name" placeholder="Your name"><input id="rname" placeholder="Room name"><input id="pass" type="password" placeholder="Room password (optional)"><button id="enter">Create private room</button></div>
+<div id="left" hidden>
+<div class="screen"><div id="yt"></div><video id="vid" playsinline></video></div>
+<div class="row"><button id="play" class="boss">Play</button><button id="pause" class="boss">Pause</button><input id="seek" class="boss" type="range" min="0" value="0" aria-label="Seek"><label>Volume <input id="vol" type="range" max="100" value="80"></label><button id="unlock">Start my player</button></div>
+<div class="row boss"><input id="url" placeholder="Paste a movie or video link..."><button id="load">Start watch party</button><select id="rate" aria-label="Speed"><option>0.5</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select><select id="theme" aria-label="Room theme"><option value="plum">Plum</option><option value="ocean">Ocean</option><option value="ember">Ember</option></select></div>
+<div class="external-panel">
+  <h3>External streaming websites</h3>
+  <p>Open NetMirror separately, or share a website link with everyone in this room. External websites may not support embedding or synchronized playback.</p>
+  <div class="external-actions">
+    <button id="netmirror" class="primary" type="button">Open NetMirror</button>
+    <button id="shareNetmirror" type="button">Share NetMirror with room</button>
+  </div>
+  <div class="row"><input id="externalUrl" type="url" placeholder="Paste an external website URL (https://...)"><button id="shareExternal" type="button">Share link</button></div>
+  <p id="sharedExternal" aria-live="polite">No external website shared yet.</p>
+  <div class="external-actions"><button id="openShared" type="button" hidden>Open shared website</button><button id="copyExternal" type="button" hidden>Copy shared link</button></div>
+</div>
+<div class="row"><label>Your movie file <input id="file" type="file" accept="video/*"></label><button id="full">Fullscreen</button><button id="copy">Copy invite link</button><button id="call">Join call</button><button id="mic" hidden>Mute mic</button><button id="cam" hidden>Camera off</button><button id="hang" hidden>Leave call</button></div>
+<div class="row" id="cams"></div></div>
+<aside id="side" hidden><h3>In the room</h3><div id="people"></div><h3>Chat</h3><div id="log" aria-live="polite"></div>
+<div class="row" id="react"><button>😂</button><button>😱</button><button>😭</button><button>🍿</button></div><div class="row"><input id="msg" placeholder="Message, then Enter"></div></aside>
+</main>
+<script src="/socket.io/socket.io.js"></script><script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script><script src="app.js"></script></body></html>
