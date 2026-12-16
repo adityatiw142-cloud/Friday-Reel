@@ -76,3 +76,12 @@ The enhanced JavaScript and server files pass `node --check`, and a static check
 - The lobby shows currently active public parties and their live participant counts. Password-protected rooms are not listed publicly; they remain joinable by invite code and password.
 - A Leave party action returns a participant to the lobby and removes them from the active room count.
 - Room participant rows show a mute icon only while a participant in a call has muted their microphone, and a camera-off icon only while a participant in a video call has disabled their camera.
+
+
+## StreamCo update (December 2026)
+- StreamCo. branding uses a classic serif wordmark.
+- YouTube can be searched and selected inside the room. Configure `YOUTUBE_API_KEY` in Render Environment using a YouTube Data API v3 key; without it, the search endpoint returns a setup message.
+- Room guests wait for host approval. Hosts approve or decline join requests. Display names are unique per room and reserved for the room identity.
+- Local video files use browser-local object URLs. Every participant must select the same file (same filename and size) on their own device; the file is not uploaded to the server.
+- Call tiles and the call dock are draggable. Chrome/Edge browsers supporting Document Picture-in-Picture can pop the video-call tiles into a separate floating window. Browser support varies.
+- Emoji reactions show the sender name in a small caption.

@@ -1,4 +1,5 @@
 const $=i=>document.getElementById(i),vid=$('vid'),io_=io(),peers={};
+let callPipWindow=null;const callCamsNode=$('cams');const callNode=id=>(callPipWindow?.document?.getElementById(id))||document.getElementById(id);
 let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
@@ -47,14 +48,21 @@ function saveRecentParty(info){try{const items=JSON.parse(localStorage.getItem('
 function renderRecentParties(){const root=$('recentParties');if(!root)return;root.replaceChildren();let items=[];try{items=JSON.parse(localStorage.getItem('notmonday_recent')||'[]')}catch{}if(!items.length){root.textContent='Parties you join will appear here.';return}items.forEach(item=>{const row=document.createElement('div');row.className='party-item';const label=document.createElement('span');label.textContent=item.name||'Movie night';const btn=document.createElement('button');btn.textContent='Rejoin';btn.onclick=()=>{$('joinCode').value=item.code;enterRoom()};row.append(label,btn);root.append(row)})}
 function renderActiveParties(items){const root=$('activeParties');if(!root)return;root.replaceChildren();if(!items?.length){root.textContent='No active public parties right now.';return}items.forEach(item=>{const row=document.createElement('div');row.className='party-item';const label=document.createElement('span');label.textContent=`${item.name} · ${item.count} online`;const btn=document.createElement('button');btn.textContent='Join';btn.onclick=()=>{$('joinCode').value=item.code;enterRoom()};row.append(label,btn);root.append(row)})}
 io_.on('lobby-rooms',renderActiveParties);function refreshLobby(){io_.emit('lobby-list');renderRecentParties()}
+function completeJoin(r){
+  if(r.error)return say(r.error);
+  ({room,key}=r);myId=r.id;joined=true;$('partyCode').textContent='Party code: '+r.room;saveRecentParty({room:r.room,name:r.name});$('homeParties').hidden=true;if(r.externalUrl)showExternal(r.externalUrl,'Earlier room share');applyBackgroundImage(r.backgroundImage||'');location.hash=room;try{localStorage.setItem('fr',key)}catch{}
+  $('lobby').hidden=true;$('homeParties').hidden=true;$('left').hidden=$('side').hidden=false;theme(r.theme);if(r.backgroundImage)applyBackgroundImage(r.backgroundImage);set(r.state);say(r.name+' · Connected');$('log').replaceChildren();r.log.forEach(line);
+  if(!yt)loadYT();
+}
 function join(){
   io_.emit('join',{room,key,name:me,roomName:$('rname').value,password:$('pass').value},r=>{
     if(r.error)return say(r.error);
-    ({room,key}=r);myId=r.id;joined=true;saveRecentParty({room:r.room,name:r.name});$('homeParties').hidden=true;if(r.externalUrl)showExternal(r.externalUrl,'Earlier room share');applyBackgroundImage(r.backgroundImage||'');location.hash=room;try{localStorage.setItem('fr',key)}catch{}
-    $('lobby').hidden=true;$('homeParties').hidden=true;$('left').hidden=$('side').hidden=false;theme(r.theme);if(r.backgroundImage)applyBackgroundImage(r.backgroundImage);set(r.state);say(r.name+' · Connected');$('log').replaceChildren();r.log.forEach(line);
-    if(!yt)loadYT();
+    if(r.pending){say(r.message||'Waiting for the host to approve your request…');return;}
+    completeJoin(r);
   });
 }
+io_.on('join-approved',completeJoin);
+io_.on('join-denied',m=>say(m?.message||'The host declined your request.'));
 function enterRoom(){
   me=$('name').value.trim()||'Friend';
   const raw=$('joinCode').value.trim();
@@ -68,6 +76,10 @@ function enterRoom(){
 }
 $('enter').onclick=enterRoom;refreshLobby();io_.on('connect',refreshLobby);
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')enterRoom()});
+
+const pendingJoinRequests=new Map();
+io_.on('join-request',m=>{if(!m?.id)return;pendingJoinRequests.set(m.id,m);renderJoinRequests()});
+function renderJoinRequests(){const box=$('joinRequests'),root=$('joinRequestList');if(!box||!root)return;root.replaceChildren();box.hidden=!pendingJoinRequests.size;for(const [id,m] of pendingJoinRequests){const row=document.createElement('div');row.className='join-request';const name=document.createElement('span');name.textContent=m.name+' wants to join';const yes=document.createElement('button');yes.textContent='Accept';yes.onclick=()=>{io_.emit('join-decision',{id,approve:true});pendingJoinRequests.delete(id);renderJoinRequests()};const no=document.createElement('button');no.textContent='Decline';no.onclick=()=>{io_.emit('join-decision',{id,approve:false});pendingJoinRequests.delete(id);renderJoinRequests()};row.append(name,yes,no);root.append(row)}}
 io_.on('room-removed',m=>{hang();joined=false;$('left').hidden=$('side').hidden=true;$('lobby').hidden=false;$('homeParties').hidden=false;location.hash='';say(m?.banned?'You have been banned from this room.':'You were removed from this room.');refreshLobby()});
 io_.on('disconnect',()=>{say('Disconnected, reconnecting…');hang()});
 io_.on('connect',()=>{if(joined)join()});
@@ -127,17 +139,20 @@ $('captions').onclick=()=>{
 $('seek').onchange=e=>send({t:+e.target.value});
 $('vol').oninput=e=>{vid.volume=e.target.value/100;if(ready)yt.setVolume(+e.target.value)};
 $('unlock').onclick=()=>{shown=null;sync()};
+$('ytSearchBtn').onclick=async()=>{
+  const q=$('ytSearch').value.trim();if(!q)return say('Enter a title or keyword to search YouTube.');
+  $('ytSearchBtn').disabled=true;$('ytSearchBtn').textContent='Searching…';$('ytResults').replaceChildren();
+  try{const res=await fetch('/api/youtube-search?q='+encodeURIComponent(q));const data=await res.json();if(!res.ok)throw new Error(data.error||'YouTube search failed');
+    if(!data.items?.length){$('ytResults').textContent='No videos found.';return;}
+    data.items.forEach(item=>{const b=document.createElement('button');b.type='button';b.className='yt-result';const img=document.createElement('img');img.src=item.thumbnail;img.alt='';const title=document.createElement('strong');title.textContent=item.title;const channel=document.createElement('small');channel.textContent=item.channel;b.append(img,title,channel);b.onclick=()=>{send({type:'yt',src:item.id,t:0,on:false});$('ytResults').replaceChildren();say('Selected: '+item.title)};$('ytResults').append(b)});
+  }catch(e){say(e.message||'YouTube search unavailable. Configure YOUTUBE_API_KEY on Render.')}finally{$('ytSearchBtn').disabled=false;$('ytSearchBtn').textContent='Search YouTube'}
+};$('ytSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('ytSearchBtn').click()});
 $('load').onclick=()=>{
-  const u=$('url').value.trim();
-  let parsed;try{parsed=new URL(u)}catch{return say('Paste a complete video or website URL beginning with https:// or http://')}
+  const u=$('url').value.trim();let parsed;try{parsed=new URL(u)}catch{return say('Paste a complete direct video URL beginning with https:// or http://')}
   if(!['http:','https:'].includes(parsed.protocol))return say('Only http:// and https:// links are supported');
-  const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/))([\w-]{11})/);
-  if(m){send({type:'yt',src:m[1],t:0,on:false});return}
-  if(/\.(mp4|webm|ogg|m3u8)(\?.*)?$/i.test(parsed.pathname+parsed.search)){
-    send({type:'file',src:parsed.href,t:0,on:false});return;
-  }
-  showExternal(parsed.href,'You');io_.emit('external-link',parsed.href);
-  say('Shared webpage requested. If the provider allows embedding, it will appear in the player. Its own playback controls may not be remotely controllable.');
+  if(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/))([\w-]{11})/.test(u)){const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/))([\w-]{11})/);send({type:'yt',src:m[1],t:0,on:false});return}
+  if(/\.(mp4|webm|ogg|m3u8|mov|m4v)(\?.*)?$/i.test(parsed.pathname+parsed.search)){send({type:'file',src:parsed.href,t:0,on:false});return;}
+  showExternal(parsed.href,'You');io_.emit('external-link',parsed.href);say('Shared webpage requested. Embedding depends on provider permissions.');
 };
 $('netmirror').onclick=()=>window.open(NETMIRROR_URL,'_blank','noopener,noreferrer');
 $('shareNetmirror').onclick=()=>{showExternal(NETMIRROR_URL,'You');io_.emit('external-link',NETMIRROR_URL);say('NetMirror link shared with the room. Each participant opens it manually.');};
@@ -206,10 +221,10 @@ io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.te
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
 const remoteStreams={};
 function speakerColor(id){let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return `hsl(${h%360} 95% 62%)`}
-function watchSpeaking(id,stream){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const analyser=ctx.createAnalyser();analyser.fftSize=256;ctx.createMediaStreamSource(stream).connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);const el=()=>$('tile'+id);const tick=()=>{if(!stream.getAudioTracks().some(t=>t.readyState==='live')){ctx.close();return}analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/data.length;if(el())el().classList.toggle('speaking',avg>17);const avatar=document.querySelector(`.dock-avatar[data-peer=\"${id}\"]`);if(avatar)avatar.classList.toggle('speaking',avg>17);requestAnimationFrame(tick)};tick()}catch(e){console.debug('Speaking indicator unavailable',e)}}
+function watchSpeaking(id,stream){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const analyser=ctx.createAnalyser();analyser.fftSize=256;ctx.createMediaStreamSource(stream).connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);const el=()=>callNode('tile'+id);const tick=()=>{if(!stream.getAudioTracks().some(t=>t.readyState==='live')){ctx.close();return}analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/data.length;if(el())el().classList.toggle('speaking',avg>17);const avatar=document.querySelector(`.dock-avatar[data-peer=\"${id}\"]`);if(avatar)avatar.classList.toggle('speaking',avg>17);requestAnimationFrame(tick)};tick()}catch(e){console.debug('Speaking indicator unavailable',e)}}
 function tile(i,stream,isLocal=false){
-  let wrap=$('tile'+i),v=$('v'+i);
-  if(!wrap){wrap=document.createElement('div');wrap.className='call-tile'+(isLocal?' local-tile':'');wrap.id='tile'+i;v=document.createElement('video');v.id='v'+i;v.autoplay=true;v.playsInline=true;const label=document.createElement('span');label.className='tile-label';label.textContent=isLocal?'You':(currentUsers.find(u=>u.id===i)?.name||'Participant');wrap.style.setProperty('--speaker',speakerColor(i));wrap.append(v,label);$('cams').append(wrap)}
+  let wrap=callNode('tile'+i),v=callNode('v'+i);
+  if(!wrap){wrap=document.createElement('div');wrap.className='call-tile'+(isLocal?' local-tile':'');wrap.id='tile'+i;v=document.createElement('video');v.id='v'+i;v.autoplay=true;v.playsInline=true;const label=document.createElement('span');label.className='tile-label';label.textContent=isLocal?'You':(currentUsers.find(u=>u.id===i)?.name||'Participant');wrap.style.setProperty('--speaker',speakerColor(i));wrap.append(v,label);callCamsNode.append(wrap);makeDraggable(wrap,label)}
   if(v.srcObject!==stream)v.srcObject=stream;v.muted=!!isLocal;v.style.transform=isLocal&&cameraFacing==='user'?'scaleX(-1)':'none';return v;
 }
 function attachRemoteTrack(id,event){
@@ -229,7 +244,7 @@ function peer(i){
   p.onicecandidate=e=>e.candidate&&io_.emit('signal',{to:i,data:{c:e.candidate}});p.ontrack=e=>attachRemoteTrack(i,e);
   p.onconnectionstatechange=()=>{if(p.connectionState==='failed')say('Call connection failed. Configure TURN_URL, TURN_USER and TURN_PASS on Render for restrictive networks.');if(p.connectionState==='connected')say('Call connected.')};return p;
 }
-function drop(i){peers[i]?.close();delete peers[i];delete remoteStreams[i];$('tile'+i)?.remove();$('audio'+i)?.remove()}
+function drop(i){peers[i]?.close();delete peers[i];delete remoteStreams[i];callNode('tile'+i)?.remove();$('audio'+i)?.remove()}
 io_.on('signal',async({from,data})=>{if(!local)return;try{const p=peer(from);if(data.c){if(p.remoteDescription)await p.addIceCandidate(data.c);else p.queue.push(data.c);return}await p.setRemoteDescription(data.d);for(const c of p.queue.splice(0))await p.addIceCandidate(c);if(data.d.type==='offer'){await p.setLocalDescription();io_.emit('signal',{to:from,data:{d:p.localDescription}})}}catch(err){console.error('WebRTC signaling error',err);say('Could not establish the call. Leave and rejoin.') }});
 const buttons=on=>{$('callDock').classList.toggle('active',on);$('dockJoin').hidden=true;$('dockControls').hidden=!on;$('dockCam').hidden=!on||!local?.getVideoTracks().length;$('dockFlip').hidden=!on||!local?.getVideoTracks().length;$('videoCall').hidden=$('audioCall').hidden=on;$('hang').hidden=$('mic').hidden=!on;$('cam').hidden=!on||!local?.getVideoTracks().length;$('flipCam').hidden=!on||!local?.getVideoTracks().length;$('mic').textContent='Mute mic';$('cam').textContent='Camera off';$('enableCallAudio').hidden=!on};
 async function startCall(withVideo){
@@ -247,13 +262,25 @@ async function flipCamera(){
   catch(err){console.error('Camera switch failed',err);say('Could not switch camera. Check camera permissions and device availability.')}
 }
 $('flipCam').onclick=flipCamera;
-function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;$('cams').replaceChildren();document.querySelectorAll('.remote-audio').forEach(a=>a.remove());buttons(false)}
+function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;callCamsNode.replaceChildren();document.querySelectorAll('.remote-audio').forEach(a=>a.remove());buttons(false)}
 $('hang').onclick=()=>{hang();io_.emit('call',false)};
 $('mic').onclick=()=>{const tracks=local?.getAudioTracks()||[];if(!tracks.length)return say('No microphone track is available.');const enabled=!tracks[0].enabled;tracks.forEach(t=>t.enabled=enabled);$('mic').textContent=enabled?'Mute mic':'Unmute mic';$('dockMic').textContent=enabled?'Mute':'Unmute';io_.emit('media-status',{micMuted:!enabled,cameraOff:!!(local?.getVideoTracks()[0]&&!local.getVideoTracks()[0].enabled),hasCamera:!!local?.getVideoTracks().length})};
 $('cam').onclick=()=>{const tracks=local?.getVideoTracks()||[];if(!tracks.length)return say('No camera is active.');const enabled=!tracks[0].enabled;tracks.forEach(t=>t.enabled=enabled);$('cam').textContent=enabled?'Camera off':'Camera on';$('dockCam').textContent=enabled?'Camera off':'Camera on';io_.emit('media-status',{micMuted:!!(local?.getAudioTracks()[0]&&!local.getAudioTracks()[0].enabled),cameraOff:!enabled,hasCamera:true})};
 $('enableCallAudio').onclick=()=>{document.querySelectorAll('.remote-audio').forEach(a=>a.play().catch(()=>{}));say('Call audio enabled.')};
 $('leaveParty').onclick=()=>{if(!joined)return;hang();io_.emit('call',false);io_.emit('leave-room');joined=false;room='';$('left').hidden=$('side').hidden=true;$('lobby').hidden=false;$('homeParties').hidden=false;$('onlineBar').hidden=true;location.hash='';applyBackgroundImage('');say('You left the party.');refreshLobby()};
 $('dockMic').onclick=()=>$('mic').click();$('dockCam').onclick=()=>$('cam').click();$('dockFlip').onclick=()=>$('flipCam').click();$('dockLeave').onclick=()=>$('hang').click();
+
+
+// Drag the call panel and participant video tiles; use Document Picture-in-Picture where supported.
+function makeDraggable(el,handle=el){if(!el||el.dataset.dragReady)return;el.dataset.dragReady='1';let sx=0,sy=0,left=0,top=0,drag=false;handle.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag=true;const r=el.getBoundingClientRect();sx=e.clientX;sy=e.clientY;left=r.left;top=r.top;el.style.right='auto';el.style.bottom='auto';el.style.left=left+'px';el.style.top=top+'px';handle.setPointerCapture?.(e.pointerId)});handle.addEventListener('pointermove',e=>{if(!drag)return;const vw=el.ownerDocument.defaultView?.innerWidth||innerWidth,vh=el.ownerDocument.defaultView?.innerHeight||innerHeight;el.style.left=Math.max(0,Math.min(vw-el.offsetWidth,left+e.clientX-sx))+'px';el.style.top=Math.max(0,Math.min(vh-el.offsetHeight,top+e.clientY-sy))+'px'});handle.addEventListener('pointerup',()=>drag=false);handle.addEventListener('pointercancel',()=>drag=false)}
+makeDraggable($('callDock'),$('dockTitle'));makeDraggable($('cams'));
+const dragObserver=new MutationObserver(()=>document.querySelectorAll('.call-tile').forEach(t=>makeDraggable(t,t.querySelector('.tile-label')||t)));
+dragObserver.observe($('cams'),{childList:true});
+$('popoutCall').onclick=async()=>{
+  if(!local||!callCamsNode.querySelector('video'))return say('Start a video call first to pop out the participant video window.');
+  if(!document.pictureInPictureEnabled&& !('documentPictureInPicture' in window))return say('Picture-in-picture is not supported in this browser. Try Chrome or Edge.');
+  try{if('documentPictureInPicture' in window){const pip=await documentPictureInPicture.requestWindow({width:420,height:620});callPipWindow=pip;const style=pip.document.createElement('style');style.textContent='body{margin:0;background:#100b20;color:white;font:14px system-ui}#cams{position:static!important;max-width:100%!important;max-height:none!important;display:flex;flex-direction:column;gap:8px;padding:8px}.call-tile{width:100%!important;max-width:none!important}video{width:100%;height:100%;object-fit:cover}';pip.document.head.append(style);pip.document.body.append(callCamsNode);pip.addEventListener('pagehide',()=>{document.body.append(callCamsNode);callPipWindow=null;callCamsNode.style.right='18px';callCamsNode.style.bottom='18px';callCamsNode.style.left='';callCamsNode.style.top=''});say('Call popped out into a floating window.');}
+  else{const v=$('v'+myId);if(v?.requestPictureInPicture)await v.requestPictureInPicture();else say('Start a video call first.');}}catch(e){say('Could not open the floating call window. Check browser permissions.')}};
 
 // Suppress browser long-press selection/copy menus while preserving editable controls.
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea,[contenteditable=\"true\"]'))e.preventDefault()});

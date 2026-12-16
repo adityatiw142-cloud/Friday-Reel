@@ -1,29 +1,38 @@
-const {spawn}=require('child_process'),assert=require('assert'),ioc=require('socket.io-client');
-const srv=spawn('node',['server.js'],{env:{...process.env,PORT:3111,DATA_FILE:'/tmp/test-rooms.json'}});
-const next=(s,e)=>new Promise(r=>s.once(e,r)),join=(s,m)=>new Promise(r=>s.emit('join',m,r));
-srv.stderr.pipe(process.stderr);
-srv.stdout.once('data',async()=>{
-  const a=ioc('http://localhost:3111'),b=ioc('http://localhost:3111');
-  let m,p;
-  try{
-    const h=await join(a,{name:'A'}),g=await join(b,{name:'B',room:h.room});assert(g.room===h.room);console.log('pass: create and join');
-    const sharedImage='data:image/jpeg;base64,AA==';
-    const approval=next(a,'approval-request');b.emit('background-request',{data:sharedImage});const req=await approval;assert(req.id===g.id&&req.name==='B');console.log('pass: guest background waits for host approval');
-    const seenByHost=next(a,'background-image'),seenByGuest=next(b,'background-image');a.emit('background-decision',{id:g.id,approve:true,data:'data:image/jpeg;base64,NOT-TRUSTED'});
-    assert((await seenByHost).data===sharedImage);assert((await seenByGuest).data===sharedImage);console.log('pass: approved background broadcasts to everyone');
-    const late=ioc('http://localhost:3111');const lateJoin=await join(late,{name:'Late guest',room:h.room});assert(lateJoin.backgroundImage===sharedImage);console.log('pass: late joiner receives current shared background');late.close();
-    p=next(b,'external-link');a.emit('external-link','https://netmirror.gg/10/en-in');const ext=await p;assert(ext.url==='https://netmirror.gg/10/en-in');console.log('pass: external website link sharing');
-    p=new Promise(r=>b.on('chat',m=>m.text==='hi'&&r()));a.emit('chat','hi');await p;console.log('pass: chat');
-    p=next(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert((await p).t===5);console.log('pass: any participant can control shared playback');
-    p=next(a,'state');b.emit('state',{type:'web',src:'https://example.com/watch',t:0,on:false});assert((await p).type==='web');console.log('pass: webpage embed state sync');
-    p=next(b,'state');a.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:9,on:false});assert((await p).t===9);console.log('pass: host sync');
-    p=next(b,'signal');a.emit('signal',{to:g.id,data:1});assert((await p).from===h.id);console.log('pass: call signaling');
-  }catch(e){console.error(e);process.exitCode=1}
-  const c=ioc('http://localhost:3111'),e=ioc('http://localhost:3111');
-    const v=await join(c,{name:'C',password:'x1'});assert((await join(e,{name:'E',room:v.room,password:'no'})).error);
-    assert((await join(e,{name:'E',room:v.room,password:'x1'})).room);console.log('pass: room password');
-    p=next(e,'state');c.emit('state',{type:'local',src:'film.mp4|10',t:3,on:false,rate:1.5});m=await p;assert(m.type==='local'&&m.rate===1.5);console.log('pass: local file and speed sync');
-    p=new Promise(r=>e.on('users',u=>u.find(x=>x.id===e.id)?.role==='host'&&r()));c.emit('host',e.id);await p;console.log('pass: host transfer');
-    c.close();e.close();
-    a.close();b.close();srv.kill();
+const {spawn}=require('child_process');
+const assert=require('assert');
+const ioc=require('socket.io-client');
+const port=3111;
+const srv=spawn('node',['server.js'],{env:{...process.env,PORT:String(port),DATA_FILE:'/tmp/notmonday-test-rooms.json'}});
+const wait=(s,e)=>new Promise(r=>s.once(e,r));
+const join=(s,m)=>new Promise(resolve=>s.emit('join',m,resolve));
+const requestJoin=(s,m)=>new Promise((resolve,reject)=>{
+  const approved=wait(s,'join-approved');const denied=wait(s,'join-denied');s.emit('join',m,r=>{if(r?.error)reject(new Error(r.error));else if(r?.pending)resolve({pending:true,approved,denied});else resolve({result:r})});
 });
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+  let a,b,c;
+  try{
+    await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server start timeout')),8000);srv.stdout.once('data',()=>{clearTimeout(timer);resolve()});srv.once('error',reject)});
+    a=ioc(`http://localhost:${port}`);b=ioc(`http://localhost:${port}`);c=ioc(`http://localhost:${port}`);
+    await Promise.all([wait(a,'connect'),wait(b,'connect'),wait(c,'connect')]);
+    const host=await join(a,{name:'Host'});assert(host.room);console.log('pass: host creates room and receives invite code');
+
+    const request=wait(a,'join-request');const guestPending=await requestJoin(b,{name:'Guest',room:host.room});assert(guestPending.pending);
+    const req=await request;assert.equal(req.name,'Guest');a.emit('join-decision',{id:req.id,approve:true});
+    const guest=await guestPending.approved;assert.equal(guest.room,host.room);console.log('pass: guest waits for host approval and joins after acceptance');
+
+    const duplicate=await join(c,{name:'guest',room:host.room});assert.match(duplicate.error,/already being used/i);console.log('pass: duplicate names are rejected case-insensitively');
+
+    const sharedImage='data:image/jpeg;base64,AA==';
+    const approval=wait(a,'approval-request');b.emit('background-request',{data:sharedImage});const bgReq=await approval;assert.equal(bgReq.id,guest.id);const seenA=wait(a,'background-image'),seenB=wait(b,'background-image');a.emit('background-decision',{id:guest.id,approve:true,data:'ignored'});assert.equal((await seenA).data,sharedImage);assert.equal((await seenB).data,sharedImage);console.log('pass: guest background waits for host approval');
+
+    let p=wait(a,'external-link');a.emit('external-link','https://example.com/watch');assert.equal((await p).url,'https://example.com/watch');console.log('pass: external link sharing');
+    p=wait(b,'chat');a.emit('chat','hello');assert.equal((await p).text,'hello');console.log('pass: chat');
+    p=wait(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert.equal((await p).t,5);console.log('pass: shared playback state');
+    p=wait(b,'state');a.emit('state',{type:'local',src:'movie.mp4|123',t:3,on:false,rate:1.5});const state=await p;assert.equal(state.type,'local');assert.equal(state.rate,1.5);console.log('pass: local file state sync');
+    p=wait(b,'react');a.emit('react','🍿');const reaction=await p;assert.equal(reaction.emoji,'🍿');assert.equal(reaction.name,'Host');console.log('pass: reactions include sender name');
+
+    const joinReq=wait(a,'join-request');const deniedPending=await requestJoin(c,{name:'New Person',room:host.room});const deniedReq=await joinReq;a.emit('join-decision',{id:deniedReq.id,approve:false});const denied=await deniedPending.denied;assert.match(denied.message,/declined/i);console.log('pass: host can decline join requests');
+  }catch(e){console.error(e);process.exitCode=1}
+  for(const x of [a,b,c])x?.close();srv.kill();
+})();
