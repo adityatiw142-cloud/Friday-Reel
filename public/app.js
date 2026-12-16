@@ -1,6 +1,7 @@
 const $=i=>document.getElementById(i),vid=$('vid'),io_=io(),peers={};
 let callPipWindow=null;const callCamsNode=$('cams');const callNode=id=>(callPipWindow?.document?.getElementById(id))||document.getElementById(id);
-let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
+const fromLink=location.hash.length>1;if(fromLink)history.replaceState(null,'',location.pathname);
+let room='',me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
 function applyBackgroundImage(dataUrl){
@@ -50,15 +51,15 @@ function renderActiveParties(items){const root=$('activeParties');if(!root)retur
 io_.on('lobby-rooms',renderActiveParties);function refreshLobby(){io_.emit('lobby-list');renderRecentParties()}
 function completeJoin(r){
   if(r.error)return say(r.error);
-  ({room,key}=r);myId=r.id;joined=true;$('partyCode').textContent='Party code: '+r.room;saveRecentParty({room:r.room,name:r.name});$('homeParties').hidden=true;if(r.externalUrl)showExternal(r.externalUrl,'Earlier room share');applyBackgroundImage(r.backgroundImage||'');location.hash=room;try{localStorage.setItem('fr',key)}catch{}
+  ({room,key}=r);myId=r.id;joined=true;$('partyCode').textContent='Party code: '+r.room;saveRecentParty({room:r.room,name:r.name});$('homeParties').hidden=true;if(r.externalUrl)showExternal(r.externalUrl,'Earlier room share');applyBackgroundImage(r.backgroundImage||'');try{localStorage.setItem('fr',key)}catch{}
   $('lobby').hidden=true;$('homeParties').hidden=true;$('left').hidden=$('side').hidden=false;theme(r.theme);if(r.backgroundImage)applyBackgroundImage(r.backgroundImage);set(r.state);say(r.name+' · Connected');$('log').replaceChildren();r.log.forEach(line);
   if(!yt)loadYT();
 }
 let visibility='private';
 const invited=room;
-function lobbyMode(joining){$('enter').textContent=joining?'Join party':'Private room';for(const i of ['enterPublic','customCode','rname'])$(i).hidden=joining}
+function lobbyMode(joining){$('startPanel').hidden=joining;$('joinPanel').hidden=!joining;$('tabStart').setAttribute('aria-pressed',!joining);$('tabJoin').setAttribute('aria-pressed',joining)}
 function join(){
-  io_.emit('join',{room,key,name:me,roomName:$('rname').value,customCode:$('customCode').value.trim(),visibility,password:$('pass').value},r=>{
+  io_.emit('join',{room,key,name:me,roomName:$('rname').value,customCode:$('customCode').value.trim(),visibility,password:$('joinPanel').hidden?$('pass').value:$('joinPass').value},r=>{
     if(r.error)return say(r.error);
     if(r.pending){say(r.message||'Waiting for the host to approve your request…');return;}
     completeJoin(r);
@@ -74,19 +75,20 @@ function enterRoom(){
     let code=raw;
     try{if(/^https?:\/\//i.test(raw)){const u=new URL(raw);code=u.hash.slice(1)}else if(raw.startsWith('#'))code=raw.slice(1);code=decodeURIComponent(code)}catch{return say('Invalid invite link')}
     if(!/^[A-Za-z0-9_-]{1,100}$/.test(code))return say('Invalid room code or invite link');
-    room=code;$('rname').hidden=true;location.hash=code;join();return;
+    room=code;join();return;
   }
   join();
 }
 // STREAMCO MOBILE JOIN UPDATE
-$('enter').onclick=()=>{visibility='private';enterRoom()};
-$('enterPublic').onclick=()=>{visibility='public';enterRoom()};
+$('enter').onclick=()=>{visibility='private';$('joinCode').value='';enterRoom()};
+$('enterPublic').onclick=()=>{visibility='public';$('joinCode').value='';enterRoom()};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(room);say('Room code copied: '+room)}catch{say('Your room code is '+room)}};
-lobbyMode(Boolean(room));
+lobbyMode(fromLink);
+$('tabStart').onclick=()=>{$('joinCode').value='';lobbyMode(false)};
+$('tabJoin').onclick=()=>lobbyMode(true);
+$('joinBtn').onclick=()=>$('joinCode').value.trim()?enterRoom():say('Enter the room code your host gave you.');
+for(const i of ['rname','customCode','pass'])$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('enter').click()});
 
-$('joinCode').addEventListener('input',()=>{
-  lobbyMode(Boolean($('joinCode').value.trim()));
-});
 
 refreshLobby();
 io_.on('connect',refreshLobby);
@@ -233,7 +235,7 @@ io_.on('chat',line);
 $('msg').onkeydown=e=>{if(e.key==='Enter'){io_.emit('chat',$('msg').value);$('msg').value=''}};
 [...$('react').children].forEach(b=>b.onclick=()=>io_.emit('react',b.textContent));
 io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t?.emoji||t;const n=document.createElement('small');n.className='emoji-name';n.textContent=t?.name||'';e.append(n);e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+location.pathname);say('Link copied. Send the room code separately.')}catch{say('Copy the link from the address bar')}};
 const remoteStreams={};
 function speakerColor(id){let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return `hsl(${h%360} 95% 62%)`}
 function watchSpeaking(id,stream){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const analyser=ctx.createAnalyser();analyser.fftSize=256;ctx.createMediaStreamSource(stream).connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);const el=()=>callNode('tile'+id);const tick=()=>{if(!stream.getAudioTracks().some(t=>t.readyState==='live')){ctx.close();return}analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/data.length;if(el())el().classList.toggle('speaking',avg>17);const avatar=document.querySelector(`.dock-avatar[data-peer=\"${id}\"]`);if(avatar)avatar.classList.toggle('speaking',avg>17);requestAnimationFrame(tick)};tick()}catch(e){console.debug('Speaking indicator unavailable',e)}}

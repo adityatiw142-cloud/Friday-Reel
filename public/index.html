@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ReelSync</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stream.Co</title>
 <style>
 :root{--bg:#1c1140;--card:#2b1b5c;--pop:#ffb62e}
 [data-theme=ocean]{--bg:#061d2b;--card:#0d3348;--pop:#4fe0d0}
@@ -140,6 +140,12 @@ button, label, .reaction-btn{-webkit-tap-highlight-color:transparent}
 .tag{margin:0 0 8px;opacity:.75}#enter,#enterPublic{font-weight:700}#enter{background:var(--pop);color:#21133d}
 .fly{text-align:center;pointer-events:none;z-index:90}
 @media(max-width:720px){header{padding-top:44px}input,select{font-size:16px}button{min-height:44px}}
+#lobby{display:flex;flex-direction:column;gap:12px;width:100%;max-width:440px;margin:0 auto;padding:18px;background:var(--card);border-radius:18px}
+#lobby label,.panel{display:flex;flex-direction:column;gap:6px}.panel{gap:12px}
+#lobby input{flex:none;width:100%;min-height:48px;background:var(--bg);font-size:16px}#lobby button{min-height:48px;font-weight:700}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tabs [aria-pressed=true],#enter,#joinBtn{background:var(--pop);color:#21133d}
+summary{cursor:pointer;padding:6px 0}details input{margin-top:6px}
+header,#homeParties{text-align:center}.brand{justify-content:center}#homeParties{width:100%;max-width:700px;margin:0 auto}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 </head><body>
 <div id="onlineBar" hidden><div class="avatar-stack" id="onlineAvatars"></div><span id="onlineCount">0 online</span></div>
@@ -147,8 +153,21 @@ button, label, .reaction-btn{-webkit-tap-highlight-color:transparent}
 <div id="joinRequests" class="join-requests" hidden><strong>Join requests</strong><div id="joinRequestList"></div></div>
 <div id="callDock" aria-label="Call controls"><div class="dock-title" id="dockTitle">Call · drag to move</div><div class="dock-people" id="dockPeople"></div><button id="dockJoin" type="button" hidden>Join call</button><div class="dock-actions" id="dockControls"><button id="dockMic" type="button">Mute</button><button id="dockCam" type="button" hidden>Camera off</button><button id="dockFlip" type="button" hidden>Flip</button><button id="dockLeave" type="button">Leave</button></div></div>
 <main>
-<header><h1 class="brand"><span class="reel" aria-hidden="true"></span>ReelSync</h1><p class="tag">Same scene, same second.</p><div id="status" role="status">Enter your name to start</div></header>
-<div class="row" id="lobby"><input id="name" placeholder="Your name"><input id="rname" placeholder="Room name"><input id="pass" type="password" placeholder="Room password (optional)"><input id="customCode" maxlength="12" placeholder="Your own code (optional)" aria-label="Custom room code, 4 to 12 letters or numbers"><button id="enter">Private room</button><button id="enterPublic" type="button">Public room</button><input id="joinCode" placeholder="Room code or invite link" aria-label="Room code or invite link"></div>
+<header><h1 class="brand"><span class="reel" aria-hidden="true"></span><span>Stream<span class="brand-dot">.</span>Co</span></h1><p class="tag">Same scene, same second.</p><div id="status" role="status">Enter your name to start</div></header>
+<div id="lobby">
+<label>Your name<input id="name" placeholder="e.g. Aditya" maxlength="30"></label>
+<div class="tabs"><button type="button" id="tabStart">Start a party</button><button type="button" id="tabJoin">Join a party</button></div>
+<div id="startPanel" class="panel">
+<label>Party name<input id="rname" placeholder="Movie night" maxlength="40"></label>
+<label>Room code<input id="customCode" maxlength="12" placeholder="4 to 12 letters or numbers" autocapitalize="characters"></label>
+<details><summary>Add a password (optional)</summary><input id="pass" type="password" placeholder="Password"></details>
+<button id="enter" type="button">Create private room</button><button id="enterPublic" type="button">Create public room</button>
+</div>
+<div id="joinPanel" class="panel" hidden>
+<label>Room code<input id="joinCode" placeholder="Ask your host for it" autocapitalize="characters" autocomplete="off"></label>
+<details><summary>Room has a password?</summary><input id="joinPass" type="password" placeholder="Password"></details>
+<button id="joinBtn" type="button">Ask to join</button>
+</div></div>
 <section id="homeParties" class="party-board"><div><h2>Your recent parties</h2><div id="recentParties" class="party-list"><p class="muted">Parties you join will appear here.</p></div></div><div><h2>Active public parties</h2><div id="activeParties" class="party-list"><p class="muted">Looking for active parties…</p></div></div></section>
 <div id="left" hidden>
 <div class="screen"><div id="yt"></div><video id="vid" playsinline></video></div>
