@@ -2,6 +2,25 @@ const $=i=>document.getElementById(i),vid=$('vid'),io_=io(),peers={};
 let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
+const BG_IMAGE_KEY='notmonday-background-image-v1';
+function applyBackgroundImage(dataUrl){
+  if(dataUrl){document.body.style.backgroundImage=`linear-gradient(#100b20a8,#100b20b8),url(\"${dataUrl}\")`;document.body.style.backgroundSize='cover';document.body.style.backgroundPosition='center';document.body.style.backgroundAttachment='fixed';}
+  else{document.body.style.backgroundImage='';}
+}
+try{const savedBackground=localStorage.getItem(BG_IMAGE_KEY);if(savedBackground)applyBackgroundImage(savedBackground)}catch{}
+$('backgroundImage').onchange=async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  if(!file.type.startsWith('image/')){say('Choose an image file');return}
+  if(file.size>12*1024*1024){say('Choose an image smaller than 12 MB');e.target.value='';return}
+  try{
+    const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas');
+    const scale=Math.min(1,1920/bitmap.width,1080/bitmap.height);canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+    const dataUrl=canvas.toDataURL('image/jpeg',0.78);
+    localStorage.setItem(BG_IMAGE_KEY,dataUrl);applyBackgroundImage(dataUrl);say('Your background image has been saved on this device.');
+  }catch{say('Could not save that image. Try a smaller image.');}
+};
+$('clearBackground').onclick=()=>{try{localStorage.removeItem(BG_IMAGE_KEY)}catch{}$('backgroundImage').value='';applyBackgroundImage('');say('Custom background image removed.')};
 fetch('/config').then(r=>r.json()).then(c=>ice=c);
 if(room){$('enter').textContent='Join room';$('rname').hidden=true}
 io_.on('connect_error',()=>say('Cannot reach the server. Check that it is running; retrying…'));
@@ -70,6 +89,23 @@ setInterval(sync,1000);
 vid.onerror=()=>say('This video URL could not be played');
 const send=c=>io_.emit('state',{type:st.type,src:st.src,t:expected(),on:st.on,rate:st.rate||1,...c});
 $('play').onclick=()=>send({on:true});$('pause').onclick=()=>send({on:false});
+$('skipIntro').onclick=()=>{
+  if(!st)return;
+  const duration=st.type==='yt'?(ready?yt.getDuration():0):vid.duration;
+  const target=Math.min(expected()+90,Number.isFinite(duration)&&duration>0?duration:expected()+90);
+  send({t:target});say('Skipped forward 90 seconds.');
+};
+let captionsEnabled=false;
+$('captions').onclick=()=>{
+  captionsEnabled=!captionsEnabled;
+  if(st?.type==='yt'&&ready){
+    try{if(captionsEnabled)yt.loadModule('captions');else yt.unloadModule('captions')}catch{}
+  }else if(vid.textTracks){
+    let found=false;for(const track of vid.textTracks){if(track.kind==='captions'||track.kind==='subtitles'){track.mode=captionsEnabled?'showing':'disabled';found=true}}
+    if(captionsEnabled&&!found){captionsEnabled=false;say('No captions or subtitle track is available for this video.');}
+  }
+  $('captions').textContent='Captions: '+(captionsEnabled?'On':'Off');$('captions').setAttribute('aria-pressed',String(captionsEnabled));
+};
 $('seek').onchange=e=>send({t:+e.target.value});
 $('vol').oninput=e=>{vid.volume=e.target.value/100;if(ready)yt.setVolume(+e.target.value)};
 $('unlock').onclick=()=>{shown=null;sync()};

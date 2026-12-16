@@ -4,9 +4,9 @@ const next=(s,e)=>new Promise(r=>s.once(e,r)),join=(s,m)=>new Promise(r=>s.emit(
 srv.stderr.pipe(process.stderr);
 srv.stdout.once('data',async()=>{
   const a=ioc('http://localhost:3111'),b=ioc('http://localhost:3111');
+  let m,p;
   try{
     const h=await join(a,{name:'A'}),g=await join(b,{name:'B',room:h.room});assert(g.room===h.room);console.log('pass: create and join');
-    let m,p;
     p=next(b,'external-link');a.emit('external-link','https://netmirror.gg/10/en-in');const ext=await p;assert(ext.url==='https://netmirror.gg/10/en-in');console.log('pass: external website link sharing');
     p=new Promise(r=>b.on('chat',m=>m.text==='hi'&&r()));a.emit('chat','hi');await p;console.log('pass: chat');
     let got=0;a.on('state',()=>got++);b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});await new Promise(r=>setTimeout(r,200));assert(!got);console.log('pass: guest cannot control');
