@@ -74,7 +74,17 @@ function enterRoom(){
   }
   join();
 }
-$('enter').onclick=enterRoom;refreshLobby();io_.on('connect',refreshLobby);
+// STREAMCO MOBILE JOIN UPDATE
+$('enter').onclick=enterRoom;
+
+$('joinCode').addEventListener('input',()=>{
+  const joining=Boolean($('joinCode').value.trim());
+  $('enter').textContent=joining?'Join party':'Create private room';
+  $('rname').hidden=joining;
+});
+
+refreshLobby();
+io_.on('connect',refreshLobby);
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')enterRoom()});
 
 const pendingJoinRequests=new Map();

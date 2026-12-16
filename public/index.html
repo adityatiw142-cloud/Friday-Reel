@@ -38,6 +38,103 @@ button, label, .reaction-btn{-webkit-tap-highlight-color:transparent}
 .party-board[hidden]{display:none}.party-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:16px 0}.party-board>div{background:var(--card);border:1px solid #ffffff30;border-radius:16px;padding:14px}.party-board h2{font-size:1.05rem;margin:0 0 10px}.party-list{display:grid;gap:8px}.party-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px;border:1px solid #ffffff24;border-radius:10px}.party-item small,.muted{opacity:.7}.party-item button{white-space:nowrap}.media-flags{display:inline-flex;gap:5px;margin-left:8px}.media-flag{font-size:13px;padding:2px 5px;border-radius:6px;background:#ffffff18}.activity{font-style:italic;text-decoration:underline;text-decoration-style:double;text-decoration-thickness:1px;opacity:.8;font-size:.9em}
 .call-tile.speaking{box-shadow:0 0 0 2px var(--speaker),0 0 18px 5px var(--speaker),0 8px 28px #0009;border-color:var(--speaker)}
 @media(max-width:650px){.party-board{grid-template-columns:1fr}#callDock{right:8px;top:auto;bottom:10px;transform:none;width:175px}#onlineBar{top:8px;right:8px}#cams{bottom:120px}}
+
+/* STREAMCO MOBILE LAYOUT UPDATE */
+
+@media (max-width: 720px) {
+  main {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  #left, #side {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+  }
+
+  #lobby > * {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  #lobby input,
+  #lobby button {
+    min-height: 48px;
+  }
+
+  #left > .row:not(#cams) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  #left > .row:not(#cams) > input:not([type="range"]),
+  #left > .row:not(#cams) > button,
+  #left > .row:not(#cams) > select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #left > .row:not(#cams) > label {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  #left > .row:not(#cams) > label input {
+    max-width: 100%;
+  }
+
+  .screen {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  .yt-search-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #onlineBar {
+    left: 8px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+
+  #approvalPanel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+
+  #callDock {
+    width: min(175px, calc(100vw - 16px));
+  }
+
+  #cams {
+    max-width: min(55vw, 220px);
+    bottom: 8px;
+  }
+
+  .call-tile {
+    width: clamp(100px, 38vw, 165px);
+  }
+}
+
+@media (max-width: 400px) {
+  .yt-search-results {
+    grid-template-columns: 1fr;
+  }
+}
+
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 </head><body>
 <div id="onlineBar" hidden><div class="avatar-stack" id="onlineAvatars"></div><span id="onlineCount">0 online</span></div>

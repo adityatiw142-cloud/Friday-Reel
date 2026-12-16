@@ -11,7 +11,7 @@ app.get('/config',(q,r)=>r.json({iceServers:[{urls:'stun:stun.l.google.com:19302
 app.get('/api/youtube-search',async(q,r)=>{try{const key=process.env.YOUTUBE_API_KEY;if(!key)return r.status(503).json({error:'YouTube search is not configured. Add YOUTUBE_API_KEY in Render environment variables.'});const term=String(q.query.q||'').trim().slice(0,100);if(!term)return r.json({items:[]});const url=new URL('https://www.googleapis.com/youtube/v3/search');url.search=new URLSearchParams({part:'snippet',type:'video',maxResults:'12',q:term,key}).toString();const response=await fetch(url);const data=await response.json();if(!response.ok)return r.status(502).json({error:data.error?.message||'YouTube search failed'});r.json({items:(data.items||[]).map(x=>({id:x.id.videoId,title:x.snippet.title,channel:x.snippet.channelTitle,thumbnail:x.snippet.thumbnails?.medium?.url}))});}catch(e){r.status(500).json({error:'YouTube search temporarily unavailable'});}});
 const hash=p=>p?crypto.createHash('sha256').update(String(p)).digest('hex'):'';
 const users=r=>[...(io.sockets.adapter.rooms.get(r)||[])].map(id=>io.sockets.sockets.get(id)?.data).filter(Boolean).map(({id,name,role,call,callMode,micMuted,cameraOff,hasCamera})=>({id,name,role,call,callMode,micMuted:!!micMuted,cameraOff:!!cameraOff,hasCamera:!!hasCamera}));
-const activeRooms=()=>Object.entries(rooms).map(([code,r])=>({code,name:r.name||'Movie night',count:io.sockets.adapter.rooms.get(code)?.size||0,requiresPassword:!!r.pass})).filter(r=>r.count>0&&!r.requiresPassword).sort((a,b)=>b.count-a.count);
+const activeRooms=()=>Object.entries(rooms).map(([code,r])=>({code,name:r.name||'Movie night',count:io.sockets.adapter.rooms.get(code)?.size||0,requiresPassword:!!r.pass})).filter(r=>r.visibility==='public'&&r.count>0&&!r.requiresPassword).sort((a,b)=>b.count-a.count);
 const broadcastLobby=()=>io.emit('lobby-rooms',activeRooms());
 const now=s=>({...s,t:s.on?s.t+(Date.now()-s.at)/1000*(s.rate||1):s.t});
 const validBackground=data=>data===''||(typeof data==='string'&&data.length<=MAX_BACKGROUND_LENGTH&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data));
@@ -22,7 +22,21 @@ io.on('connection',s=>{
   s.on('join',(m,ack)=>{
     if(typeof ack!=='function'||d.room)return;
     let code=String(m?.room||''),key=String(m?.key||'')||id();
-    if(!code){code=id();rooms[code]={name:String(m.roomName||'Movie night').slice(0,40),pass:hash(m.password),log:[],host:key,mods:[],banned:[],names:{},theme:'plum',backgroundImage:'',externalUrl:'',state:{type:'yt',src:'aqz-KE-bpKQ',t:0,on:false,at:Date.now()}};save()}
+    if(!code){
+      const requested=String(m?.customCode||'').trim().toUpperCase();
+      if(requested&&!/^[A-Z0-9]{4,12}$/.test(requested))
+        return ack({error:'Custom codes must contain 4–12 letters or numbers.'});
+      if(requested&&Object.keys(rooms).some(x=>x.toUpperCase()===requested))
+        return ack({error:'That room code is already taken. Choose another.'});
+      code=requested||id();
+      while(!requested&&Object.hasOwn(rooms,code))code=id();
+      rooms[code]={name:String(m.roomName||'Movie night').slice(0,40),pass:hash(m.password),visibility:m.visibility==='public'?'public':'private',customCode:!!requested,log:[],host:key,mods:[],banned:[],names:{},theme:'plum',backgroundImage:'',externalUrl:'',state:{type:'yt',src:'aqz-KE-bpKQ',t:0,on:false,at:Date.now()}};
+      save();
+    }
+    if(code&&!Object.hasOwn(rooms,code)){
+      const match=Object.keys(rooms).find(x=>rooms[x].customCode&&x.toUpperCase()===code.toUpperCase());
+      if(match)code=match;
+    }
     const R=Object.hasOwn(rooms,code)&&rooms[code];
     if(!R)return ack({error:'That room does not exist'});
     if((R.banned||[]).includes(key))return ack({error:'You are banned from this room.'});
@@ -120,7 +134,12 @@ io.on('connection',s=>{
     if(d.role!=='host'||!u||u===s||u.data.room!==d.room)return;
     R().host=u.data.key;R().mods=R().mods.filter(k=>k!==u.data.key).concat(d.key);u.data.role='host';d.role='mod';save();list();
   });
-  s.on('react',e=>{if(R())io.to(d.room).emit('react',{emoji:String(e).slice(0,8),name:d.name})});
+  s.on('react',payload=>{
+    if(!R())return;
+    const emoji=typeof payload==='string'?payload:String(payload?.emoji||'').slice(0,8);
+    if(!['😂','😱','😭','🍿','👏','💋','🤗','🌻'].includes(emoji))return;
+    io.to(d.room).emit('react',{emoji,name:d.name});
+  });
   s.on('media-status',m=>{if(!R()||!d.call)return;d.micMuted=!!m?.micMuted;d.cameraOff=!!m?.cameraOff;d.hasCamera=!!m?.hasCamera;list()});
   s.on('call',(mode,ack)=>{if(!R())return;const active=mode===true||mode==='audio'||mode==='video';const requested=mode==='video'?'video':'audio';const existing=users(d.room).find(u=>u.call&&u.id!==s.id);if(active&&existing&&existing.callMode!==requested){if(typeof ack==='function')ack({error:'A '+existing.callMode+' group call is already active. Join that call type instead.'});return;}d.call=active;d.callMode=active?requested:null;if(!active){d.micMuted=false;d.cameraOff=false;d.hasCamera=false;}else{d.micMuted=false;d.hasCamera=requested==='video';d.cameraOff=false;}if(active&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
