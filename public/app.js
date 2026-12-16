@@ -187,7 +187,7 @@ $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   localId=f.name+'|'+f.size;localUrl=URL.createObjectURL(f);
   if(st.type==='local'&&st.src===localId){shown=null;sync()}
-  else if(!$('load').closest('.boss').hidden)send({type:'local',src:localId,t:0,on:false});
+  else if(currentUsers.find(u=>u.id===myId)?.role!=='guest')send({type:'local',src:localId,t:0,on:false});
   else say('That file does not match the host’s file');
 };
 const applyTheme=t=>{

@@ -157,6 +157,17 @@ header,#homeParties{text-align:center}.brand{justify-content:center}#homeParties
 #react{flex-wrap:nowrap;overflow-x:auto}#react>*{flex:none}
 body:has(#side:not([hidden])) #toChat{display:block;position:fixed;left:12px;bottom:12px;z-index:50;background:var(--pop);color:#21133d;font-weight:700;box-shadow:0 6px 20px #0008}
 body:has(#side:not([hidden])){padding-bottom:70px}}
+.card{background:var(--card);border-radius:14px;padding:12px;margin:10px 0}.card h3{margin:0 0 8px;font-size:1rem}.card .row{margin:0}
+.card label{display:flex;flex-wrap:wrap;gap:8px;font-size:14px;max-width:100%}
+.card input[type=file]{width:100%;max-width:100%!important;height:auto;flex:1 1 100%;padding:6px;font-size:13px}
+input[type=file]::file-selector-button{font:inherit;font-weight:700;background:var(--pop);color:#21133d;border:0;border-radius:8px;padding:8px 12px;margin-right:10px;cursor:pointer}
+#onlineBar{cursor:grab;touch-action:none}#exitFull{display:none}
+.screen:fullscreen,.screen.faux{aspect-ratio:auto;border-radius:0;width:100%;height:100%}
+.screen.faux{position:fixed;inset:0;height:100dvh;z-index:75}
+.screen:fullscreen #exitFull,.screen.faux #exitFull{display:block;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:90;opacity:.75;background:#000a;color:#fff}
+.screen:fullscreen #cams,.screen.faux #cams{right:8px;bottom:8px;margin:0;max-width:30vw;max-height:80%}
+.screen:fullscreen .call-tile,.screen.faux .call-tile{width:clamp(90px,18vw,190px)}
+@media(max-width:720px){#onlineBar{left:auto;right:8px}}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 </head><body>
 <div id="onlineBar" hidden><div class="avatar-stack" id="onlineAvatars"></div><span id="onlineCount">0 online</span></div>
@@ -212,4 +223,31 @@ new MutationObserver(()=>more.open=true).observe($('sharedExternal'),{childList:
 for(const id of ['copy','copyCode']){const b=$(id),t=b.textContent;b.addEventListener('click',()=>{b.textContent='Copied ✓';setTimeout(()=>b.textContent=t,1500)})}
 $('toChat').onclick=()=>$('side').scrollIntoView({behavior:'smooth'});})();
 </script>
-<script src="app.js"></script></body></html>
+<script src="app.js"></script>
+<script id="uxLayer2">
+(()=>{const $=id=>document.getElementById(id),left=$('left'),screenBox=left.querySelector('.screen'),cams=$('cams'),more=$('more');
+const card=(title,node)=>{const c=document.createElement('div');c.className='card';const t=document.createElement('h3');t.textContent=title;c.append(t,node);left.insertBefore(c,more);return c};
+const file=$('file').closest('label');file.firstChild.textContent='Everyone in the room picks the same file. ';
+card('Play a video from your device',file);
+const bg=$('backgroundImage').closest('.row');bg.querySelector('label').firstChild.textContent='Pick a picture (the host approves it) ';
+card('Room background',bg);
+more.querySelector('summary').textContent='More: external websites';
+// video call stays visible in full screen
+const home=cams.parentNode,exit=document.createElement('button');exit.id='exitFull';exit.type='button';exit.textContent='✕ Exit';screenBox.append(exit);
+let saved=null;
+const place=on=>{if(cams.ownerDocument!==document)return;
+ if(on&&saved===null){saved=cams.style.cssText;cams.style.cssText='';screenBox.append(cams)}
+ else if(!on&&saved!==null){cams.style.cssText=saved;saved=null;home.append(cams)}
+ cams.querySelectorAll('video,audio').forEach(v=>v.play().catch(()=>{}))};
+const faux=on=>{screenBox.classList.toggle('faux',on);place(on)};
+$('full').onclick=()=>{if(screenBox.requestFullscreen)screenBox.requestFullscreen().then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>faux(true));else faux(true)};
+exit.onclick=()=>document.fullscreenElement?document.exitFullscreen():faux(false);
+document.addEventListener('fullscreenchange',()=>place(document.fullscreenElement===screenBox));
+$('leaveParty').addEventListener('click',()=>{if(screenBox.classList.contains('faux'))faux(false)});
+// hold and drag the online and call counters
+const bar=$('onlineBar');makeDraggable(bar);
+let x=0,y=0;bar.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY});
+bar.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)<6)$('side').scrollIntoView({behavior:'smooth'})});
+const dock=$('callDock');delete dock.dataset.dragReady;makeDraggable(dock,$('dockPeople'));
+})();
+</script></body></html>
