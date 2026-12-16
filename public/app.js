@@ -54,8 +54,11 @@ function completeJoin(r){
   $('lobby').hidden=true;$('homeParties').hidden=true;$('left').hidden=$('side').hidden=false;theme(r.theme);if(r.backgroundImage)applyBackgroundImage(r.backgroundImage);set(r.state);say(r.name+' · Connected');$('log').replaceChildren();r.log.forEach(line);
   if(!yt)loadYT();
 }
+let visibility='private';
+const invited=room;
+function lobbyMode(joining){$('enter').textContent=joining?'Join party':'Private room';for(const i of ['enterPublic','customCode','rname'])$(i).hidden=joining}
 function join(){
-  io_.emit('join',{room,key,name:me,roomName:$('rname').value,password:$('pass').value},r=>{
+  io_.emit('join',{room,key,name:me,roomName:$('rname').value,customCode:$('customCode').value.trim(),visibility,password:$('pass').value},r=>{
     if(r.error)return say(r.error);
     if(r.pending){say(r.message||'Waiting for the host to approve your request…');return;}
     completeJoin(r);
@@ -66,6 +69,7 @@ io_.on('join-denied',m=>say(m?.message||'The host declined your request.'));
 function enterRoom(){
   me=$('name').value.trim()||'Friend';
   const raw=$('joinCode').value.trim();
+  if(!raw)room=invited&&location.hash.slice(1)===invited?invited:'';
   if(raw){
     let code=raw;
     try{if(/^https?:\/\//i.test(raw)){const u=new URL(raw);code=u.hash.slice(1)}else if(raw.startsWith('#'))code=raw.slice(1);code=decodeURIComponent(code)}catch{return say('Invalid invite link')}
@@ -75,12 +79,13 @@ function enterRoom(){
   join();
 }
 // STREAMCO MOBILE JOIN UPDATE
-$('enter').onclick=enterRoom;
+$('enter').onclick=()=>{visibility='private';enterRoom()};
+$('enterPublic').onclick=()=>{visibility='public';enterRoom()};
+$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(room);say('Room code copied: '+room)}catch{say('Your room code is '+room)}};
+lobbyMode(Boolean(room));
 
 $('joinCode').addEventListener('input',()=>{
-  const joining=Boolean($('joinCode').value.trim());
-  $('enter').textContent=joining?'Join party':'Create private room';
-  $('rname').hidden=joining;
+  lobbyMode(Boolean($('joinCode').value.trim()));
 });
 
 refreshLobby();
@@ -227,7 +232,7 @@ function line(m){const p=document.createElement('p');if(m.type==='activity')p.cl
 io_.on('chat',line);
 $('msg').onkeydown=e=>{if(e.key==='Enter'){io_.emit('chat',$('msg').value);$('msg').value=''}};
 [...$('react').children].forEach(b=>b.onclick=()=>io_.emit('react',b.textContent));
-io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t;e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
+io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t?.emoji||t;const n=document.createElement('small');n.className='emoji-name';n.textContent=t?.name||'';e.append(n);e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
 const remoteStreams={};
 function speakerColor(id){let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return `hsl(${h%360} 95% 62%)`}

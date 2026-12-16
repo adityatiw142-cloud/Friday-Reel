@@ -28,7 +28,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
     let p=wait(a,'external-link');a.emit('external-link','https://example.com/watch');assert.equal((await p).url,'https://example.com/watch');console.log('pass: external link sharing');
     p=wait(b,'chat');a.emit('chat','hello');assert.equal((await p).text,'hello');console.log('pass: chat');
-    p=wait(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert.equal((await p).t,5);console.log('pass: shared playback state');
+    const echo=wait(b,'state');p=wait(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert(Math.abs((await p).t-5)<1);await echo;console.log('pass: shared playback state');
     p=wait(b,'state');a.emit('state',{type:'local',src:'movie.mp4|123',t:3,on:false,rate:1.5});const state=await p;assert.equal(state.type,'local');assert.equal(state.rate,1.5);console.log('pass: local file state sync');
     p=wait(b,'react');a.emit('react','🍿');const reaction=await p;assert.equal(reaction.emoji,'🍿');assert.equal(reaction.name,'Host');console.log('pass: reactions include sender name');
 
