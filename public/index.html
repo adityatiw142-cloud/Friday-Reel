@@ -11,6 +11,10 @@ main{max-width:1150px;margin:auto;padding:16px;display:flex;flex-wrap:wrap;gap:1
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--pop);border-radius:10px;padding:8px 12px}
 button{cursor:pointer}button:hover{filter:brightness(1.3)}input{flex:1;min-width:0}
+button.primary{background:var(--pop);color:#21133d;font-weight:700}
+#roomCode{min-width:220px}
+#lobby{align-items:center}
+
 #cams video{width:150px;height:110px;object-fit:cover;border-radius:12px;background:#000}
 .external-panel{width:100%;background:var(--card);border:1px solid color-mix(in srgb,var(--pop),transparent 35%);border-radius:14px;padding:12px;margin:8px 0}
 .external-panel h3{margin:0 0 6px}.external-panel p{margin:6px 0;color:#e8dcff;overflow-wrap:anywhere}.external-actions{display:flex;gap:8px;flex-wrap:wrap}.external-actions button.primary{background:var(--pop);color:#21133d;font-weight:700}
@@ -19,7 +23,14 @@ button{cursor:pointer}button:hover{filter:brightness(1.3)}input{flex:1;min-width
 .fly{position:fixed;bottom:0;font-size:2.4rem;animation:up 2.5s forwards}@keyframes up{to{transform:translateY(-80vh);opacity:0}}
 </style></head><body><main>
 <header><h1>Friday Reel</h1><div id="status" role="status">Enter your name to start</div></header>
-<div class="row" id="lobby"><input id="name" placeholder="Your name"><input id="rname" placeholder="Room name"><input id="pass" type="password" placeholder="Room password (optional)"><button id="enter">Create private room</button></div>
+<div class="row" id="lobby">
+  <input id="name" placeholder="Your name" autocomplete="name">
+  <input id="rname" placeholder="Room name">
+  <input id="pass" type="password" placeholder="Room password (optional)">
+  <button id="enter" class="primary">Create Room</button>
+  <input id="roomCode" placeholder="Room code or invite link" aria-label="Room code or invite link">
+  <button id="joinRoom" type="button">Join Room</button>
+</div>
 <div id="left" hidden>
 <div class="screen"><div id="yt"></div><video id="vid" playsinline></video></div>
 <div class="row"><button id="play" class="boss">Play</button><button id="pause" class="boss">Pause</button><input id="seek" class="boss" type="range" min="0" value="0" aria-label="Seek"><label>Volume <input id="vol" type="range" max="100" value="80"></label><button id="unlock">Start my player</button></div>

@@ -3,7 +3,11 @@ let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
 fetch('/config').then(r=>r.json()).then(c=>ice=c);
-if(room){$('enter').textContent='Join room';$('rname').hidden=true}
+if(room){
+  $('enter').textContent='Join Room';
+  $('rname').hidden=true;
+  $('roomCode').value=room;
+}
 io_.on('connect_error',()=>say('Cannot reach the server. Check that it is running; retrying…'));
 let localId,localUrl,hls,sharedExternal='';
 const NETMIRROR_URL='https://netmirror.gg/10/en-in';
@@ -25,7 +29,35 @@ function join(){
     if(!yt)loadYT();
   });
 }
-$('enter').onclick=()=>{me=$('name').value.trim()||'Friend';join()};
+function extractRoomCode(raw){
+  const value=String(raw||'').trim();
+  if(!value)return '';
+  try{
+    const u=new URL(value);
+    if(u.hash.length>1)return decodeURIComponent(u.hash.slice(1));
+    return u.searchParams.get('room')||'';
+  }catch{
+    try{return decodeURIComponent(value.replace(/^#/,'').trim())}
+    catch{return value.replace(/^#/,'').trim()}
+  }
+}
+
+$('enter').onclick=()=>{
+  me=$('name').value.trim()||'Friend';
+  join();
+};
+
+$('joinRoom').onclick=()=>{
+  const code=extractRoomCode($('roomCode').value);
+  if(!code)return say('Paste a room code or a valid Friday Reel invite link.');
+  room=code;
+  me=$('name').value.trim()||'Friend';
+  join();
+};
+
+$('roomCode').addEventListener('keydown',e=>{
+  if(e.key==='Enter')$('joinRoom').click();
+});
 io_.on('disconnect',()=>{say('Disconnected, reconnecting…');hang()});
 io_.on('connect',()=>{if(joined)join()});
 function loadYT(){
@@ -114,7 +146,18 @@ io_.on('chat',line);
 $('msg').onkeydown=e=>{if(e.key==='Enter'){io_.emit('chat',$('msg').value);$('msg').value=''}};
 [...$('react').children].forEach(b=>b.onclick=()=>io_.emit('react',b.textContent));
 io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t;e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
+$('copy').textContent='Copy Room Invite Link';
+$('copy').onclick=async()=>{
+  if(!room)return say('Create or join a room first.');
+  const invite=new URL(location.href);
+  invite.hash=room;
+  try{
+    await navigator.clipboard.writeText(invite.href);
+    say('Room invite link copied! Send it to your friends.');
+  }catch{
+    say('Copy this invite link from your browser address bar: '+invite.href);
+  }
+};
 function tile(i,stream){
   let v=$('v'+i);if(!v){v=document.createElement('video');v.id='v'+i;v.autoplay=v.playsInline=true;$('cams').append(v)}
   v.srcObject=stream;return v;
