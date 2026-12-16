@@ -1,4 +1,6 @@
-# Friday Reel
+# NotMonday
+
+NotMonday is a room-based watch-party app with synchronized playback for supported YouTube and direct video URLs, chat, reactions, room invitations, themes, and WebRTC audio/video calls.
 
 ## Run locally
 
@@ -6,18 +8,25 @@
 2. Run `npm install`.
 3. Run `npm start`.
 4. Open http://localhost:3000.
-5. Create a room and share its invitation URL with friends.
+5. Create a room or join using a room code/invitation URL.
 
-Run the server tests with `npm test`.
+Run tests with `npm test`.
+
+## Features
+
+- Create private rooms or join by room code/invitation link.
+- Room password support, chat, reactions, and host/moderator roles.
+- Synchronized playback for supported YouTube videos and direct MP4/WebM/Ogg/HLS URLs.
+- Plum, Ocean, Ember, and custom room colours (background and accent).
+- WebRTC video and audio-only calls, floating participant video tiles, mute/camera controls, and front/rear camera switching where supported by the device/browser.
+- Local camera preview is mirrored for a natural self-view; remote video is not mirrored.
 
 ## NetMirror and external websites
 
-The room now includes **Open NetMirror** and **Share NetMirror with room** actions. It also accepts ordinary `http://` and `https://` webpage URLs in the movie-link box and shares them with the room. Each participant must click **Open shared website** themselves; browsers generally block websites from opening tabs on another participant's behalf.
-
-External pages are opened in a separate browser tab. The app does not extract protected streams, bypass DRM, or synchronize playback inside third-party pages. For external pages, use a separately supported playback source or a screen-sharing tool if you need everyone to see the same content. Direct MP4/WebM/Ogg/HLS URLs and supported YouTube links continue to use the in-app player.
+The app can open NetMirror in a separate tab and share external website links with room participants. This shares the URL only: third-party pages may block embedding, cross-origin playback control, or synchronization. NotMonday does not extract protected streams, bypass DRM, or control third-party protected players. For synchronized viewing, use the built-in supported player sources or a source that explicitly permits embedding and playback control.
 
 ## Deployment
 
-Deploy to a Node host with WebSocket support (for example Render). Use HTTPS; browsers require a secure context for camera and microphone access. Configure a TURN server for more reliable calls across restrictive networks.
+Deploy as a Node web service with WebSocket support (for example Render). Use HTTPS for camera/microphone access. Configure a TURN server for more reliable WebRTC calls across restrictive networks.
 
-Optional environment variables: `PORT`, `DATA_FILE`, `TURN_URL`, `TURN_USER`, `TURN_PASS`. Room settings and the last shared external URL are saved in `DATA_FILE`; on hosts without persistent storage, they reset after redeploy.
+Optional environment variables: `PORT`, `DATA_FILE`, `TURN_URL`, `TURN_USER`, `TURN_PASS`. Room settings persist in `DATA_FILE`; use a persistent disk if your hosting plan supports it.

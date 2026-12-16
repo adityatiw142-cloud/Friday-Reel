@@ -1,13 +1,9 @@
 const $=i=>document.getElementById(i),vid=$('vid'),io_=io(),peers={};
-let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined=false;
+let room=location.hash.slice(1),me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
 fetch('/config').then(r=>r.json()).then(c=>ice=c);
-if(room){
-  $('enter').textContent='Join Room';
-  $('rname').hidden=true;
-  $('roomCode').value=room;
-}
+if(room){$('enter').textContent='Join room';$('rname').hidden=true}
 io_.on('connect_error',()=>say('Cannot reach the server. Check that it is running; retrying…'));
 let localId,localUrl,hls,sharedExternal='';
 const NETMIRROR_URL='https://netmirror.gg/10/en-in';
@@ -29,35 +25,15 @@ function join(){
     if(!yt)loadYT();
   });
 }
-function extractRoomCode(raw){
-  const value=String(raw||'').trim();
-  if(!value)return '';
-  try{
-    const u=new URL(value);
-    if(u.hash.length>1)return decodeURIComponent(u.hash.slice(1));
-    return u.searchParams.get('room')||'';
-  }catch{
-    try{return decodeURIComponent(value.replace(/^#/,'').trim())}
-    catch{return value.replace(/^#/,'').trim()}
-  }
-}
-
-$('enter').onclick=()=>{
-  me=$('name').value.trim()||'Friend';
-  join();
-};
-
+$('enter').onclick=()=>{me=$('name').value.trim()||'Friend';join()};
 $('joinRoom').onclick=()=>{
-  const code=extractRoomCode($('roomCode').value);
-  if(!code)return say('Paste a room code or a valid Friday Reel invite link.');
-  room=code;
-  me=$('name').value.trim()||'Friend';
-  join();
+  const raw=$('joinCode').value.trim();if(!raw)return say('Enter a room code or invite link');
+  let code=raw;
+  try{if(/^https?:\/\//i.test(raw)){const u=new URL(raw);code=u.hash.slice(1)}else if(raw.startsWith('#'))code=raw.slice(1);code=decodeURIComponent(code)}catch{return say('Invalid invite link')}
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(code))return say('Invalid room code or invite link');
+  room=code;me=$('name').value.trim()||'Friend';$('rname').hidden=true;$('enter').textContent='Join room';location.hash=code;join();
 };
-
-$('roomCode').addEventListener('keydown',e=>{
-  if(e.key==='Enter')$('joinRoom').click();
-});
+$('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinRoom').click()});
 io_.on('disconnect',()=>{say('Disconnected, reconnecting…');hang()});
 io_.on('connect',()=>{if(joined)join()});
 function loadYT(){
@@ -128,8 +104,22 @@ $('file').onchange=e=>{
   else if(!$('load').closest('.boss').hidden)send({type:'local',src:localId,t:0,on:false});
   else say('That file does not match the host’s file');
 };
-const theme=t=>{document.documentElement.dataset.theme=t;$('theme').value=t};
-$('theme').onchange=e=>io_.emit('theme',e.target.value);
+const applyTheme=t=>{
+  if(typeof t==='string'){
+    document.documentElement.dataset.theme=t;$('theme').value=t;
+    const presets={plum:['#1c1140','#2b1b5c','#ffb62e'],ocean:['#061d2b','#0d3348','#4fe0d0'],ember:['#220c10','#44161d','#ff7a59']};
+    if(presets[t]){const [bg,card,pop]=presets[t];document.documentElement.style.setProperty('--bg',bg);document.documentElement.style.setProperty('--card',card);document.documentElement.style.setProperty('--pop',pop);$('backgroundColor').value=bg;$('accentColor').value=pop}
+  }else if(t&&typeof t==='object'){
+    document.documentElement.dataset.theme='custom';$('theme').value='custom';
+    document.documentElement.style.setProperty('--bg',t.bg);document.documentElement.style.setProperty('--card',t.card);document.documentElement.style.setProperty('--pop',t.pop);
+    $('backgroundColor').value=t.bg;$('accentColor').value=t.pop;
+  }
+};
+const theme=applyTheme;
+const sendCustomTheme=()=>{const bg=$('backgroundColor').value,pop=$('accentColor').value;const card=shade(bg);const t={bg,card,pop};applyTheme(t);io_.emit('theme',t)};
+function shade(hex){const n=parseInt(hex.slice(1),16);const r=Math.round(((n>>16)&255)*1.24),g=Math.round(((n>>8)&255)*1.24),b=Math.round((n&255)*1.24);return '#'+[r,g,b].map(v=>Math.min(255,v).toString(16).padStart(2,'0')).join('')}
+$('theme').onchange=e=>{if(e.target.value==='custom'){sendCustomTheme()}else io_.emit('theme',e.target.value)};
+$('accentColor').oninput=()=>sendCustomTheme();$('backgroundColor').oninput=()=>sendCustomTheme();
 io_.on('state',set);io_.on('theme',theme);
 io_.on('users',list=>{
   const mine=list.find(u=>u.id===myId)?.role;
@@ -146,49 +136,48 @@ io_.on('chat',line);
 $('msg').onkeydown=e=>{if(e.key==='Enter'){io_.emit('chat',$('msg').value);$('msg').value=''}};
 [...$('react').children].forEach(b=>b.onclick=()=>io_.emit('react',b.textContent));
 io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t;e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
-$('copy').textContent='Copy Room Invite Link';
-$('copy').onclick=async()=>{
-  if(!room)return say('Create or join a room first.');
-  const invite=new URL(location.href);
-  invite.hash=room;
-  try{
-    await navigator.clipboard.writeText(invite.href);
-    say('Room invite link copied! Send it to your friends.');
-  }catch{
-    say('Copy this invite link from your browser address bar: '+invite.href);
-  }
-};
-function tile(i,stream){
-  let v=$('v'+i);if(!v){v=document.createElement('video');v.id='v'+i;v.autoplay=v.playsInline=true;$('cams').append(v)}
-  v.srcObject=stream;return v;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
+function tile(i,stream,isLocal=false){
+  let wrap=$('tile'+i),v=$('v'+i);
+  if(!wrap){wrap=document.createElement('div');wrap.className='call-tile'+(isLocal?' local-tile':'');wrap.id='tile'+i;v=document.createElement('video');v.id='v'+i;v.autoplay=true;v.playsInline=true;const label=document.createElement('span');label.className='tile-label';label.textContent=isLocal?'You':'Participant';wrap.append(v,label);$('cams').append(wrap)}
+  v.srcObject=stream;v.muted=!!isLocal;return v;
 }
+
 function peer(i){
   if(peers[i])return peers[i];
   const p=peers[i]=new RTCPeerConnection(ice);p.queue=[];
   local.getTracks().forEach(t=>p.addTrack(t,local));
   p.onicecandidate=e=>e.candidate&&io_.emit('signal',{to:i,data:{c:e.candidate}});
-  p.ontrack=e=>tile(i,e.streams[0]);
+  p.ontrack=e=>{if(e.track.kind==='video'&&e.streams[0])tile(i,e.streams[0],false)};
   p.onconnectionstatechange=()=>{if(p.connectionState==='failed')say('A call connection failed. A TURN server may be needed.')};
   return p;
 }
-function drop(i){peers[i]?.close();delete peers[i];$('v'+i)?.remove()}
+function drop(i){peers[i]?.close();delete peers[i];$('tile'+i)?.remove()}
 io_.on('signal',async({from,data})=>{
   if(!local)return;const p=peer(from);
   if(data.c){p.remoteDescription?await p.addIceCandidate(data.c):p.queue.push(data.c);return}
   await p.setRemoteDescription(data.d);for(const c of p.queue.splice(0))await p.addIceCandidate(c);
   if(data.d.type==='offer'){await p.setLocalDescription();io_.emit('signal',{to:from,data:{d:p.localDescription}})}
 });
-const buttons=on=>{$('call').hidden=on;$('hang').hidden=$('mic').hidden=$('cam').hidden=!on;$('mic').textContent='Mute mic';$('cam').textContent='Camera off'};
-$('call').onclick=async()=>{
-  const md=navigator.mediaDevices;if(!md)return say('Calls need an https address');
-  try{local=await md.getUserMedia({audio:true,video:true})}catch{try{local=await md.getUserMedia({audio:true})}catch{return say('Allow microphone access to join')}}
-  tile(myId,local).muted=true;buttons(true);$('cam').hidden=!local.getVideoTracks().length;
+const buttons=on=>{$('videoCall').hidden=$('audioCall').hidden=on;$('hang').hidden=$('mic').hidden=!on;$('cam').hidden=!on||!local?.getVideoTracks().length;$('flipCam').hidden=!on||!local?.getVideoTracks().length;$('mic').textContent='Mute mic';$('cam').textContent='Camera off'};
+async function startCall(withVideo){
+  const md=navigator.mediaDevices;if(!md)return say('Calls need an HTTPS address');
+  try{local=await md.getUserMedia({audio:true,video:withVideo?{facingMode:'user'}:false})}
+  catch(err){if(withVideo){try{local=await md.getUserMedia({audio:true,video:false});say('Camera unavailable; joined audio-only')}catch{return say('Allow microphone access to join')}}else return say('Allow microphone access to join')}
+  if(local.getVideoTracks().length)tile(myId,local,true);buttons(true);$('cam').hidden=!local.getVideoTracks().length;$('flipCam').hidden=!local.getVideoTracks().length;
   io_.emit('call',true,async ids=>{for(const i of ids){const p=peer(i);await p.setLocalDescription();io_.emit('signal',{to:i,data:{d:p.localDescription}})}});
-};
-function hang(){
-  if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;$('cams').replaceChildren();buttons(false);
 }
+$('videoCall').onclick=()=>startCall(true);$('audioCall').onclick=()=>startCall(false);
+async function flipCamera(){
+  if(!local)return;const old=local.getVideoTracks()[0];if(!old)return say('No camera is active');
+  const facing=cameraFacing==='environment'?'user':'environment';
+  try{const nextStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});const next=nextStream.getVideoTracks()[0];
+    for(const p of Object.values(peers)){const sender=p.getSenders().find(x=>x.track?.kind==='video');if(sender)await sender.replaceTrack(next)}
+    local.removeTrack(old);old.stop();local.addTrack(next);cameraFacing=facing;tile(myId,local,true);say(facing==='environment'?'Rear camera selected':'Front camera selected');
+  }catch{say('Could not switch camera on this device')}
+}
+$('flipCam').onclick=flipCamera;
+function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;$('cams').replaceChildren();buttons(false)}
 $('hang').onclick=()=>{hang();io_.emit('call',false)};
-const flip=(t,b,a,z)=>{t.enabled=!t.enabled;$(b).textContent=t.enabled?a:z};
-$('mic').onclick=()=>flip(local.getAudioTracks()[0],'mic','Mute mic','Unmute mic');
-$('cam').onclick=()=>flip(local.getVideoTracks()[0],'cam','Camera off','Camera on');
+$('mic').onclick=()=>{const t=local?.getAudioTracks()[0];if(t){t.enabled=!t.enabled;$('mic').textContent=t.enabled?'Mute mic':'Unmute mic'}};
+$('cam').onclick=()=>{const t=local?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;$('cam').textContent=t.enabled?'Camera off':'Camera on'}};

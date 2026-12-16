@@ -30,7 +30,14 @@ io.on('connection',s=>{
     if(m.type==='yt'?!/^[\w-]{11}$/.test(src):m.type==='file'&&!/^https?:\/\//.test(src))return;
     R().state={type:m.type,src,t:Math.max(0,m.t),on:!!m.on,rate:[0.5,1,1.25,1.5,2].includes(m.rate)?m.rate:1,at:Date.now()};save();io.to(d.room).emit('state',R().state&&now(R().state));
   });
-  s.on('theme',t=>{if(boss()&&['plum','ocean','ember'].includes(t)){R().theme=t;save();io.to(d.room).emit('theme',t)}});
+  s.on('theme',t=>{
+    if(!boss())return;
+    const validHex=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
+    if(['plum','ocean','ember'].includes(t)){R().theme=t;save();io.to(d.room).emit('theme',t);return}
+    if(t&&typeof t==='object'&&validHex(t.bg)&&validHex(t.card)&&validHex(t.pop)){
+      const palette={bg:t.bg,card:t.card,pop:t.pop};R().theme=palette;save();io.to(d.room).emit('theme',palette);
+    }
+  });
   s.on('external-link',raw=>{
     if(!R())return;
     let u;try{u=new URL(String(raw).slice(0,2000))}catch{return}
@@ -55,4 +62,4 @@ io.on('connection',s=>{
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
   s.on('disconnect',()=>{if(d.room){note(d.name+' left');list()}});
 });
-server.listen(process.env.PORT||3000,()=>console.log('Friday Reel running'));
+server.listen(process.env.PORT||3000,()=>console.log('NotMonday running'));
