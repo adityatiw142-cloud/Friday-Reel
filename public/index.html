@@ -24,7 +24,7 @@ button{cursor:pointer}button:hover{filter:brightness(1.3)}input{flex:1;min-width
 #log{height:300px;overflow-y:auto;overflow-wrap:anywhere}
 .fly{position:fixed;bottom:0;font-size:2.4rem;animation:up 2.5s forwards}@keyframes up{to{transform:translateY(-80vh);opacity:0}}
 
-/* NotMonday interaction layer */
+/* Stream.Co interaction layer */
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable="true"]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 button, label, .reaction-btn{-webkit-tap-highlight-color:transparent}
@@ -146,6 +146,17 @@ button, label, .reaction-btn{-webkit-tap-highlight-color:transparent}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tabs [aria-pressed=true],#enter,#joinBtn{background:var(--pop);color:#21133d}
 summary{cursor:pointer;padding:6px 0}details input{margin-top:6px}
 header,#homeParties{text-align:center}.brand{justify-content:center}#homeParties{width:100%;max-width:700px;margin:0 auto}
+#roomBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+#roomBar #partyCode{opacity:1;font-weight:700;color:var(--pop);margin-right:auto}
+#more{background:var(--card);border-radius:14px;padding:0 12px;margin:10px 0}#more summary{cursor:pointer;padding:12px 0;font-weight:700}
+#more .row>*{max-width:100%}#toChat{display:none}
+:focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+@media(max-width:720px){
+#roomBar{display:grid;grid-template-columns:1fr 1fr}#roomBar #partyCode{grid-column:1/-1;text-align:center;margin:0;font-size:1.2rem}
+#left>.row.player:not(#cams){grid-template-columns:1fr 1fr}.player>label,.player>input[type=range]{grid-column:1/-1}
+#react{flex-wrap:nowrap;overflow-x:auto}#react>*{flex:none}
+body:has(#side:not([hidden])) #toChat{display:block;position:fixed;left:12px;bottom:12px;z-index:50;background:var(--pop);color:#21133d;font-weight:700;box-shadow:0 6px 20px #0008}
+body:has(#side:not([hidden])){padding-bottom:70px}}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 </head><body>
 <div id="onlineBar" hidden><div class="avatar-stack" id="onlineAvatars"></div><span id="onlineCount">0 online</span></div>
@@ -175,7 +186,7 @@ header,#homeParties{text-align:center}.brand{justify-content:center}#homeParties
 <div class="row"><input id="ytSearch" placeholder="Search YouTube videos here..."><button id="ytSearchBtn" type="button">Search YouTube</button><select id="rate" aria-label="Speed"><option>0.5</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></div><div id="ytResults" class="yt-search-results"></div><div class="row"><input id="url" placeholder="Or paste a direct video link (MP4 / WebM / HLS)..."><button id="load">Load link</button></div><div class="row"><label class="color-control">Request a shared background image <input id="backgroundImage" type="file" accept="image/*" aria-label="Choose your own background image"></label><button id="clearBackground" type="button">Remove image</button></div><div hidden><select id="theme"><option value="plum">Plum</option><option value="ocean">Ocean</option><option value="ember">Ember</option><option value="custom">Custom</option></select><input id="accentColor" type="color" value="#ffb62e"><input id="backgroundColor" type="color" value="#1c1140"></div>
 <div class="external-panel">
   <h3>External streaming websites</h3>
-  <p>Open NetMirror separately, or share a website link with everyone in this room. External websites may block embedding. If embedding is allowed, the page appears in the shared player. Cross-origin sites do not expose their play/pause/seek controls to NotMonday; protected playback cannot be bypassed.</p>
+  <p>Open NetMirror separately, or share a website link with everyone in this room. External websites may block embedding. If embedding is allowed, the page appears in the shared player. Cross-origin sites do not expose their play/pause/seek controls to Stream.Co; protected playback cannot be bypassed.</p>
   <div class="external-actions">
     <button id="netmirror" class="primary" type="button">Open NetMirror</button>
     <button id="shareNetmirror" type="button">Share NetMirror with room</button>
@@ -189,4 +200,16 @@ header,#homeParties{text-align:center}.brand{justify-content:center}#homeParties
 <aside id="side" hidden><h3>In the room</h3><div id="people"></div><h3>Chat</h3><div id="log" aria-live="polite"></div>
 <div class="row" id="react" aria-label="Room reactions"><button class="reaction-btn" type="button" title="Laugh">😂</button><button class="reaction-btn" type="button" title="Shocked">😱</button><button class="reaction-btn" type="button" title="Cry">😭</button><button class="reaction-btn" type="button" title="Popcorn">🍿</button><button class="reaction-btn" type="button" title="Clap">👏</button><button class="reaction-btn" type="button" title="Kiss">💋</button><button class="reaction-btn" type="button" title="Hug">🤗</button><button class="reaction-btn" type="button" title="Sunflower">🌻</button></div><div class="row"><input id="msg" placeholder="Message, then Enter"></div></aside>
 </main>
-<script src="/socket.io/socket.io.js"></script><script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script><script src="app.js"></script></body></html>
+<script src="/socket.io/socket.io.js"></script><script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script><button id="toChat" type="button">Chat</button>
+<script id="uxLayer">
+(()=>{const $=id=>document.getElementById(id),left=$('left');
+const bar=document.createElement('div');bar.id='roomBar';left.prepend(bar);
+const fileRow=$('file').closest('.row'),player=$('play').parentNode;player.classList.add('player');
+bar.append($('partyCode'));fileRow.querySelectorAll(':scope>button').forEach(b=>(b.id==='full'?player:bar).append(b));
+const more=document.createElement('details');more.id='more';more.innerHTML='<summary>More: websites, your own movie file, background</summary>';
+more.append(fileRow,left.querySelector('.external-panel'),$('backgroundImage').closest('.row'));left.insertBefore(more,$('cams'));
+new MutationObserver(()=>more.open=true).observe($('sharedExternal'),{childList:true});
+for(const id of ['copy','copyCode']){const b=$(id),t=b.textContent;b.addEventListener('click',()=>{b.textContent='Copied ✓';setTimeout(()=>b.textContent=t,1500)})}
+$('toChat').onclick=()=>$('side').scrollIntoView({behavior:'smooth'});})();
+</script>
+<script src="app.js"></script></body></html>
