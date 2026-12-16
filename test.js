@@ -7,9 +7,15 @@ srv.stdout.once('data',async()=>{
   let m,p;
   try{
     const h=await join(a,{name:'A'}),g=await join(b,{name:'B',room:h.room});assert(g.room===h.room);console.log('pass: create and join');
+    const sharedImage='data:image/jpeg;base64,AA==';
+    const approval=next(a,'approval-request');b.emit('background-request',{data:sharedImage});const req=await approval;assert(req.id===g.id&&req.name==='B');console.log('pass: guest background waits for host approval');
+    const seenByHost=next(a,'background-image'),seenByGuest=next(b,'background-image');a.emit('background-decision',{id:g.id,approve:true,data:'data:image/jpeg;base64,NOT-TRUSTED'});
+    assert((await seenByHost).data===sharedImage);assert((await seenByGuest).data===sharedImage);console.log('pass: approved background broadcasts to everyone');
+    const late=ioc('http://localhost:3111');const lateJoin=await join(late,{name:'Late guest',room:h.room});assert(lateJoin.backgroundImage===sharedImage);console.log('pass: late joiner receives current shared background');late.close();
     p=next(b,'external-link');a.emit('external-link','https://netmirror.gg/10/en-in');const ext=await p;assert(ext.url==='https://netmirror.gg/10/en-in');console.log('pass: external website link sharing');
     p=new Promise(r=>b.on('chat',m=>m.text==='hi'&&r()));a.emit('chat','hi');await p;console.log('pass: chat');
-    let got=0;a.on('state',()=>got++);b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});await new Promise(r=>setTimeout(r,200));assert(!got);console.log('pass: guest cannot control');
+    p=next(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert((await p).t===5);console.log('pass: any participant can control shared playback');
+    p=next(a,'state');b.emit('state',{type:'web',src:'https://example.com/watch',t:0,on:false});assert((await p).type==='web');console.log('pass: webpage embed state sync');
     p=next(b,'state');a.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:9,on:false});assert((await p).t===9);console.log('pass: host sync');
     p=next(b,'signal');a.emit('signal',{to:g.id,data:1});assert((await p).from===h.id);console.log('pass: call signaling');
   }catch(e){console.error(e);process.exitCode=1}

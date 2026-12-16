@@ -1,5 +1,6 @@
 const express=require('express'),http=require('http'),fs=require('fs'),crypto=require('crypto');
-const app=express(),server=http.createServer(app),io=require('socket.io')(server,{maxHttpBufferSize:1e5});
+const MAX_BACKGROUND_LENGTH=1_200_000;
+const app=express(),server=http.createServer(app),io=require('socket.io')(server,{maxHttpBufferSize:1_300_000});
 const FILE=process.env.DATA_FILE||'rooms.json';
 let rooms={};try{rooms=JSON.parse(fs.readFileSync(FILE))}catch{}
 const save=()=>fs.writeFileSync(FILE,JSON.stringify(rooms));
@@ -7,27 +8,33 @@ const id=()=>crypto.randomBytes(9).toString('base64url');
 app.use(express.static(__dirname+'/public'));
 app.get('/config',(q,r)=>r.json({iceServers:[{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URL?[{urls:process.env.TURN_URL,username:process.env.TURN_USER,credential:process.env.TURN_PASS}]:[])]}));
 const hash=p=>p?crypto.createHash('sha256').update(String(p)).digest('hex'):'';
-const users=r=>[...(io.sockets.adapter.rooms.get(r)||[])].map(id=>io.sockets.sockets.get(id)?.data).filter(Boolean).map(({id,name,role,call,callMode})=>({id,name,role,call,callMode}));
+const users=r=>[...(io.sockets.adapter.rooms.get(r)||[])].map(id=>io.sockets.sockets.get(id)?.data).filter(Boolean).map(({id,name,role,call,callMode,micMuted,cameraOff,hasCamera})=>({id,name,role,call,callMode,micMuted:!!micMuted,cameraOff:!!cameraOff,hasCamera:!!hasCamera}));
+const activeRooms=()=>Object.entries(rooms).map(([code,r])=>({code,name:r.name||'Movie night',count:io.sockets.adapter.rooms.get(code)?.size||0,requiresPassword:!!r.pass})).filter(r=>r.count>0&&!r.requiresPassword).sort((a,b)=>b.count-a.count);
+const broadcastLobby=()=>io.emit('lobby-rooms',activeRooms());
 const now=s=>({...s,t:s.on?s.t+(Date.now()-s.at)/1000*(s.rate||1):s.t});
+const validBackground=data=>data===''||(typeof data==='string'&&data.length<=MAX_BACKGROUND_LENGTH&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data));
 io.on('connection',s=>{
   const d=s.data;d.id=s.id;
   const list=()=>io.to(d.room).emit('users',users(d.room));
-  const note=text=>io.to(d.room).emit('chat',{text});
+  const note=text=>io.to(d.room).emit('chat',{type:'activity',text});
   s.on('join',(m,ack)=>{
     if(typeof ack!=='function'||d.room)return;
     let code=String(m?.room||''),key=String(m?.key||'')||id();
-    if(!code){code=id();rooms[code]={name:String(m.roomName||'Movie night').slice(0,40),pass:hash(m.password),log:[],host:key,mods:[],theme:'plum',externalUrl:'',state:{type:'yt',src:'aqz-KE-bpKQ',t:0,on:false,at:Date.now()}};save()}
+    if(!code){code=id();rooms[code]={name:String(m.roomName||'Movie night').slice(0,40),pass:hash(m.password),log:[],host:key,mods:[],banned:[],theme:'plum',backgroundImage:'',externalUrl:'',state:{type:'yt',src:'aqz-KE-bpKQ',t:0,on:false,at:Date.now()}};save()}
     const R=Object.hasOwn(rooms,code)&&rooms[code];
     if(!R)return ack({error:'That room does not exist'});
+    if((R.banned||[]).includes(key))return ack({error:'You are banned from this room.'});
     if(R.pass&&R.host!==key&&!R.mods.includes(key)&&hash(m.password)!==R.pass)return ack({error:'This room needs the right password'});
-    Object.assign(d,{room:code,key,name:String(m.name||'Friend').slice(0,30),role:R.host===key?'host':R.mods.includes(key)?'mod':'guest',call:false});
-    s.join(code);ack({room:code,key,id:s.id,theme:R.theme,name:R.name,log:R.log||[],externalUrl:R.externalUrl||'',state:now(R.state)});note(d.name+' joined');list();
+    Object.assign(d,{room:code,key,name:String(m.name||'Friend').slice(0,30),role:R.host===key?'host':R.mods.includes(key)?'mod':'guest',call:false,micMuted:false,cameraOff:false,hasCamera:false});
+    s.join(code);ack({room:code,key,id:s.id,theme:R.theme,name:R.name,log:R.log||[],externalUrl:R.externalUrl||'',backgroundImage:R.backgroundImage||'',state:now(R.state)});note(d.name+' joined');list();broadcastLobby();
   });
+  s.on('lobby-list',()=>s.emit('lobby-rooms',activeRooms()));
+  s.on('leave-room',()=>{if(!R())return;const old=d.room;note(d.name+' left the party');d.call=false;d.callMode=null;d.micMuted=false;d.cameraOff=false;d.hasCamera=false;s.leave(old);d.room=null;d.role=null;d.pendingBackground=null;io.to(old).emit('users',users(old));broadcastLobby();});
   const R=()=>rooms[d.room],boss=()=>R()&&d.role!=='guest';
   s.on('state',m=>{
-    if(!boss()||!['yt','file','local'].includes(m?.type)||!Number.isFinite(m.t))return;
+    if(!R()||!['yt','file','local','web'].includes(m?.type)||!Number.isFinite(m.t))return;
     const src=String(m.src).slice(0,2000);
-    if(m.type==='yt'?!/^[\w-]{11}$/.test(src):m.type==='file'&&!/^https?:\/\//.test(src))return;
+    if(m.type==='yt'?!/^[\w-]{11}$/.test(src):['file','web'].includes(m.type)&&!/^https?:\/\//.test(src))return;
     R().state={type:m.type,src,t:Math.max(0,m.t),on:!!m.on,rate:[0.5,1,1.25,1.5,2].includes(m.rate)?m.rate:1,at:Date.now()};save();io.to(d.room).emit('state',R().state&&now(R().state));
   });
   s.on('theme',t=>{
@@ -38,12 +45,31 @@ io.on('connection',s=>{
       const palette={bg:t.bg,card:t.card,pop:t.pop};R().theme=palette;save();io.to(d.room).emit('theme',palette);
     }
   });
+  s.on('background-request',payload=>{
+    if(!R()||!payload||!validBackground(payload.data))return;
+    if(d.role==='host'){R().backgroundImage=payload.data;save();io.to(d.room).emit('background-image',{data:payload.data,by:d.name});return}
+    const host=[...(io.sockets.adapter.rooms.get(d.room)||[])].map(x=>io.sockets.sockets.get(x)).find(x=>x?.data.role==='host');
+    if(!host)return s.emit('approval-status',{status:'rejected',message:'The host is not online to approve this background.'});
+    d.pendingBackground=payload.data;
+    host.emit('approval-request',{id:s.id,name:d.name,kind:'background',data:payload.data});
+    s.emit('approval-status',{status:'pending',message:'Background request sent. If approved, everyone in the party will see it.'});
+  });
+  s.on('background-decision',decision=>{
+    if(d.role!=='host'||!R()||!decision||typeof decision.id!=='string')return;
+    const target=io.sockets.sockets.get(decision.id);
+    if(!target||target.data.room!==d.room||typeof target.data.pendingBackground!=='string')return;
+    const requested=target.data.pendingBackground;target.data.pendingBackground=null;
+    if(decision.approve&&validBackground(requested)){R().backgroundImage=requested;save();io.to(d.room).emit('background-image',{data:requested,by:target.data.name});target.emit('approval-status',{status:'approved',message:'Host approved the shared background. Everyone can now see it.'});}
+    else target.emit('approval-status',{status:'rejected',message:'Host declined the background change.'});
+  });
   s.on('external-link',raw=>{
     if(!R())return;
     let u;try{u=new URL(String(raw).slice(0,2000))}catch{return}
     if(!['http:','https:'].includes(u.protocol))return;
-    R().externalUrl=u.href;save();
+    R().externalUrl=u.href;
+    R().state={type:'web',src:u.href,t:0,on:false,rate:1,at:Date.now()};save();
     io.to(d.room).emit('external-link',{url:u.href,by:d.name});
+    io.to(d.room).emit('state',now(R().state));
   });
   s.on('mod',to=>{
     const u=io.sockets.sockets.get(to);
@@ -51,6 +77,17 @@ io.on('connection',s=>{
     const on=u.data.role!=='mod';u.data.role=on?'mod':'guest';
     R().mods=on?[...R().mods,u.data.key]:R().mods.filter(k=>k!==u.data.key);save();list();
   });
+
+  const removeMember=(to,ban)=>{
+    const target=io.sockets.sockets.get(to);
+    if(d.role!=='host'||!R()||!target||target.data.room!==d.room||target===s)return;
+    if(ban){R().banned=Array.isArray(R().banned)?R().banned:[];if(!R().banned.includes(target.data.key))R().banned.push(target.data.key);save();}
+    note(target.data.name+(ban?' was banned from the room':' was removed from the room'));
+    target.emit('room-removed',{banned:!!ban});
+    target.leave(d.room);target.data.room=null;target.disconnect(true);list();broadcastLobby();
+  };
+  s.on('kick',to=>removeMember(to,false));
+  s.on('ban',to=>removeMember(to,true));
   s.on('chat',t=>{if(!R()||!String(t).trim())return;const m={name:d.name,text:String(t).slice(0,500)};R().log=[...(R().log||[]),m].slice(-50);save();io.to(d.room).emit('chat',m)});
   s.on('host',to=>{
     const u=io.sockets.sockets.get(to);
@@ -58,8 +95,9 @@ io.on('connection',s=>{
     R().host=u.data.key;R().mods=R().mods.filter(k=>k!==u.data.key).concat(d.key);u.data.role='host';d.role='mod';save();list();
   });
   s.on('react',e=>{if(R())io.to(d.room).emit('react',String(e).slice(0,4))});
-  s.on('call',(mode,ack)=>{if(!R())return;const active=mode===true||mode==='audio'||mode==='video';d.call=active;d.callMode=active?(mode==='video'?'video':'audio'):null;if(active&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
+  s.on('media-status',m=>{if(!R()||!d.call)return;d.micMuted=!!m?.micMuted;d.cameraOff=!!m?.cameraOff;d.hasCamera=!!m?.hasCamera;list()});
+  s.on('call',(mode,ack)=>{if(!R())return;const active=mode===true||mode==='audio'||mode==='video';const requested=mode==='video'?'video':'audio';const existing=users(d.room).find(u=>u.call&&u.id!==s.id);if(active&&existing&&existing.callMode!==requested){if(typeof ack==='function')ack({error:'A '+existing.callMode+' group call is already active. Join that call type instead.'});return;}d.call=active;d.callMode=active?requested:null;if(!active){d.micMuted=false;d.cameraOff=false;d.hasCamera=false;}else{d.micMuted=false;d.hasCamera=requested==='video';d.cameraOff=false;}if(active&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
-  s.on('disconnect',()=>{if(d.room){d.call=false;d.callMode=null;note(d.name+' left');list()}});
+  s.on('disconnect',()=>{if(d.room){const old=d.room;d.call=false;d.callMode=null;note(d.name+' left');list();setTimeout(broadcastLobby,0)}});
 });
 server.listen(process.env.PORT||3000,()=>console.log('NotMonday running'));

@@ -34,3 +34,45 @@ Optional environment variables: `PORT`, `DATA_FILE`, `TURN_URL`, `TURN_USER`, `T
 
 ## Voice and video calls
 Calls use browser WebRTC media capture and peer-to-peer audio/video. Serve over HTTPS (Render does this automatically), grant microphone/camera permissions, and configure a TURN provider using `TURN_URL`, `TURN_USER`, and `TURN_PASS` on Render for reliable connections across restrictive networks. STUN alone cannot guarantee connectivity on every network.
+
+## 12. Interaction and Call UI update
+
+The enhanced build adds:
+- A fixed call dock with mute/unmute, camera on/off, camera flip and leave controls.
+- A group-call participant stack with initials and a Join call action for active groups.
+- A top-of-screen online participant stack.
+- Microphone-activity glow indicators on available participant tiles/avatars.
+- Host approval for participant-requested shared background changes; approved backgrounds are broadcast to the room.
+- Italic, double-underlined activity messages for room join/leave events.
+- Disabled browser text selection/context menus outside editable fields.
+
+Call groups are kept to one mode (voice or video); a participant cannot accidentally start a different call mode while another mode is active. Local mic/camera controls remain personal. Existing room playback controls remain restricted to host/moderator roles.
+
+### Verification note
+The enhanced JavaScript and server files pass `node --check`, and a static check confirms that every JavaScript `getElementById` reference exists in the page. The automated integration suite could not be executed in this environment because the `socket.io-client` development dependency was not installed; dependency installation timed out. Multi-browser WebRTC, host-approval and Render deployment testing is still required.
+
+## Shared party backgrounds
+
+- Any participant can choose an image and submit it as a shared-background request.
+- Guest requests are sent to the current host for approval. The host can approve or decline them in the sliding approval panel.
+- Once approved, the server broadcasts the same background image to every participant in the room and stores it with the room state.
+- Participants who join later receive the current room background automatically.
+- A later approved image replaces the previous shared background for everyone. The host can also clear the shared background.
+- Images are resized and compressed in the browser before transfer; the server validates image data and enforces a payload limit.
+- Personal browser storage is not used for room backgrounds, so an old image from another room cannot appear as if it were the current party background.
+
+
+## Latest shared playback and room moderation update
+
+- Any participant in a room can submit a YouTube URL or a direct media URL; accepted playback state is broadcast to the whole room.
+- General HTTP(S) webpage URLs are shared as an embedded webpage when the third-party site permits framing.
+- Third-party cross-origin players may block iframe embedding and do not expose their playback controls to NotMonday. In those cases NotMonday cannot remotely play, pause, or seek that site; it does not bypass DRM, paywalls, or provider restrictions.
+- The room host can kick a participant for the current session or ban their room identity key from rejoining.
+- The lobby uses one join action: the primary Create/Join button handles room creation or the invite code field.
+
+
+## Lobby and call-status indicators
+- The home screen remembers up to eight recently joined parties in this browser, with a Rejoin action.
+- The lobby shows currently active public parties and their live participant counts. Password-protected rooms are not listed publicly; they remain joinable by invite code and password.
+- A Leave party action returns a participant to the lobby and removes them from the active room count.
+- Room participant rows show a mute icon only while a participant in a call has muted their microphone, and a camera-off icon only while a participant in a video call has disabled their camera.
