@@ -168,6 +168,9 @@ input[type=file]::file-selector-button{font:inherit;font-weight:700;background:v
 .screen:fullscreen #cams,.screen.faux #cams{right:8px;bottom:8px;margin:0;max-width:30vw;max-height:80%}
 .screen:fullscreen .call-tile,.screen.faux .call-tile{width:clamp(90px,18vw,190px)}
 @media(max-width:720px){#onlineBar{left:auto;right:8px}}
+#reminders{display:flex;flex-direction:column;gap:10px}#reminders input{flex:none;width:100%;min-height:48px;font-size:16px;color-scheme:dark}
+#reminders button{min-height:44px}#reminders .party-item{flex-wrap:wrap}#reminders a{color:var(--pop)}
+#partyAlert{position:fixed;left:12px;right:12px;top:70px;z-index:100;max-width:480px;margin:auto;background:var(--pop);color:#21133d;font-weight:700;padding:16px}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 </head><body>
 <div id="onlineBar" hidden><div class="avatar-stack" id="onlineAvatars"></div><span id="onlineCount">0 online</span></div>
@@ -250,4 +253,4 @@ let x=0,y=0;bar.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY});
 bar.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)<6)$('side').scrollIntoView({behavior:'smooth'})});
 const dock=$('callDock');delete dock.dataset.dragReady;makeDraggable(dock,$('dockPeople'));
 })();
-</script></body></html>
+</script><script src="reminder.js"></script></body></html>

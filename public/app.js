@@ -273,10 +273,30 @@ async function startCall(withVideo){
   say(withVideo?'Video call started. Waiting for participants…':'Voice call started. Waiting for participants…');
 }
 $('videoCall').onclick=()=>startCall(true);$('audioCall').onclick=()=>startCall(false);
+let flipping=false;
 async function flipCamera(){
-  if(!local)return;const old=local.getVideoTracks()[0];if(!old)return say('No camera is active.');const facing=cameraFacing==='environment'?'user':'environment';
-  try{const devices=await navigator.mediaDevices.enumerateDevices(),cams=devices.filter(d=>d.kind==='videoinput'),current=old.getSettings?.().deviceId;const other=cams.find(d=>d.deviceId!==current&&(facing==='environment'?/back|rear|environment/i.test(d.label):/front|user|facetime/i.test(d.label)))||cams.find(d=>d.deviceId!==current);const constraints=other?{deviceId:{exact:other.deviceId}}:{facingMode:{ideal:facing}};const stream=await navigator.mediaDevices.getUserMedia({video:constraints,audio:false});const next=stream.getVideoTracks()[0];if(!next)throw new Error('No replacement camera');await Promise.all(Object.values(peers).flatMap(p=>p.getSenders().filter(s=>s.track?.kind==='video').map(s=>s.replaceTrack(next))));local.removeTrack(old);old.stop();local.addTrack(next);cameraFacing=next.getSettings?.().facingMode||facing;tile(myId,local,true);say(cameraFacing==='environment'?'Rear camera selected.':'Front camera selected.')}
-  catch(err){console.error('Camera switch failed',err);say('Could not switch camera. Check camera permissions and device availability.')}
+  const old=local?.getVideoTracks()[0];if(!old)return say('No camera is active.');if(flipping)return;flipping=true;
+  try{
+    const md=navigator.mediaDevices,id=old.getSettings?.().deviceId,on=old.enabled;
+    const others=(await md.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId!==id);
+    if(!others.length)return say('Only one camera found on this device.');
+    const want=cameraFacing==='environment'?'user':'environment';
+    const match=d=>(want==='environment'?/back|rear|environment/i:/front|user|facetime/i).test(d.label);
+    // most phones cannot open two cameras at once, so release the old one first
+    old.stop();local.removeTrack(old);
+    let next,switched=true;
+    for(const video of [{facingMode:{exact:want}},...others.sort((x,y)=>match(y)-match(x)).map(d=>({deviceId:{exact:d.deviceId}}))]){
+      try{next=(await md.getUserMedia({video,audio:false})).getVideoTracks()[0];break}catch{}
+    }
+    if(!next){switched=false;next=(await md.getUserMedia({video:id?{deviceId:{exact:id}}:true,audio:false})).getVideoTracks()[0]}
+    if(!local){next.stop();return}
+    next.enabled=on;local.addTrack(next);
+    await Promise.all(Object.values(peers).flatMap(p=>p.getSenders().filter(s=>s.track?.kind==='video').map(s=>s.replaceTrack(next))));
+    if(switched)cameraFacing=next.getSettings?.().facingMode||want;
+    const v=tile(myId,local,true);v.srcObject=null;v.srcObject=local;v.play().catch(()=>{});
+    say(switched?(cameraFacing==='environment'?'Rear camera on.':'Front camera on.'):'Could not switch camera.');
+  }catch{say('Camera could not restart. Leave the call and join again.')}
+  finally{flipping=false}
 }
 $('flipCam').onclick=flipCamera;
 function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;callCamsNode.replaceChildren();document.querySelectorAll('.remote-audio').forEach(a=>a.remove());buttons(false)}
