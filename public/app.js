@@ -161,7 +161,9 @@ io_.on('users',list=>{
   const mine=list.find(u=>u.id===myId)?.role;
   document.querySelectorAll('.boss').forEach(e=>e.hidden=mine==='guest');
   $('people').replaceChildren(...list.map(u=>{
-    const d=document.createElement('div');d.textContent=`🟢 ${u.name} · ${u.role}${u.call?' · in call':''} `;
+    const d=document.createElement('div');d.className='member-row';
+    const label=document.createElement('span');label.textContent=`🟢 ${u.name} · ${u.role}${u.call?(u.callMode==='video'?' · in video call':' · in voice call'):''}`;d.append(label);
+    if(u.call && u.id!==myId && !local){const b=document.createElement('button');b.type='button';b.className='join-call-btn';b.textContent=u.callMode==='video'?'📹 Join video':'🎙 Join voice';b.onclick=()=>startCall(u.callMode==='video');d.append(b)}
     if(mine==='host'&&u.id!==myId){const b=document.createElement('button');b.textContent=u.role==='mod'?'Remove moderator':'Make moderator';b.onclick=()=>io_.emit('mod',u.id);d.append(b);const h=document.createElement('button');h.textContent='Make host';h.onclick=()=>io_.emit('host',u.id);d.append(h)}
     return d;
   }));
@@ -173,47 +175,48 @@ $('msg').onkeydown=e=>{if(e.key==='Enter'){io_.emit('chat',$('msg').value);$('ms
 [...$('react').children].forEach(b=>b.onclick=()=>io_.emit('react',b.textContent));
 io_.on('react',t=>{const e=document.createElement('span');e.className='fly';e.textContent=t;e.style.left=Math.random()*85+'%';document.body.append(e);setTimeout(()=>e.remove(),2500)});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('Invite link copied')}catch{say('Copy the link from the address bar')}};
+const remoteStreams={};
 function tile(i,stream,isLocal=false){
   let wrap=$('tile'+i),v=$('v'+i);
   if(!wrap){wrap=document.createElement('div');wrap.className='call-tile'+(isLocal?' local-tile':'');wrap.id='tile'+i;v=document.createElement('video');v.id='v'+i;v.autoplay=true;v.playsInline=true;const label=document.createElement('span');label.className='tile-label';label.textContent=isLocal?'You':'Participant';wrap.append(v,label);$('cams').append(wrap)}
-  v.srcObject=stream;v.muted=!!isLocal;return v;
+  if(v.srcObject!==stream)v.srcObject=stream;v.muted=!!isLocal;v.style.transform=isLocal&&cameraFacing==='user'?'scaleX(-1)':'none';return v;
 }
-
+function attachRemoteTrack(id,event){
+  let stream=event.streams?.[0];
+  if(!stream){stream=remoteStreams[id]||new MediaStream();if(!stream.getTracks().some(t=>t.id===event.track.id))stream.addTrack(event.track)}
+  remoteStreams[id]=stream;
+  if(event.track.kind==='video')tile(id,stream,false);
+  if(event.track.kind==='audio'){
+    let audio=$('audio'+id);if(!audio){audio=document.createElement('audio');audio.id='audio'+id;audio.autoplay=true;audio.playsInline=true;audio.className='remote-audio';document.body.append(audio)}
+    audio.srcObject=stream;const playAudio=()=>audio.play().catch(()=>say('Call connected. If you cannot hear others, tap Enable call audio.'));playAudio();event.track.onunmute=playAudio;
+  }
+  event.track.onended=()=>{const s=remoteStreams[id];if(s&&!s.getTracks().some(t=>t.readyState==='live'))drop(id)};
+}
 function peer(i){
-  if(peers[i])return peers[i];
-  const p=peers[i]=new RTCPeerConnection(ice);p.queue=[];
-  local.getTracks().forEach(t=>p.addTrack(t,local));
-  p.onicecandidate=e=>e.candidate&&io_.emit('signal',{to:i,data:{c:e.candidate}});
-  p.ontrack=e=>{if(e.track.kind==='video'&&e.streams[0])tile(i,e.streams[0],false)};
-  p.onconnectionstatechange=()=>{if(p.connectionState==='failed')say('A call connection failed. A TURN server may be needed.')};
-  return p;
+  if(peers[i])return peers[i];const p=peers[i]=new RTCPeerConnection(ice);p.queue=[];local.getTracks().forEach(t=>p.addTrack(t,local));
+  p.onicecandidate=e=>e.candidate&&io_.emit('signal',{to:i,data:{c:e.candidate}});p.ontrack=e=>attachRemoteTrack(i,e);
+  p.onconnectionstatechange=()=>{if(p.connectionState==='failed')say('Call connection failed. Configure TURN_URL, TURN_USER and TURN_PASS on Render for restrictive networks.');if(p.connectionState==='connected')say('Call connected.')};return p;
 }
-function drop(i){peers[i]?.close();delete peers[i];$('tile'+i)?.remove()}
-io_.on('signal',async({from,data})=>{
-  if(!local)return;const p=peer(from);
-  if(data.c){p.remoteDescription?await p.addIceCandidate(data.c):p.queue.push(data.c);return}
-  await p.setRemoteDescription(data.d);for(const c of p.queue.splice(0))await p.addIceCandidate(c);
-  if(data.d.type==='offer'){await p.setLocalDescription();io_.emit('signal',{to:from,data:{d:p.localDescription}})}
-});
-const buttons=on=>{$('videoCall').hidden=$('audioCall').hidden=on;$('hang').hidden=$('mic').hidden=!on;$('cam').hidden=!on||!local?.getVideoTracks().length;$('flipCam').hidden=!on||!local?.getVideoTracks().length;$('mic').textContent='Mute mic';$('cam').textContent='Camera off'};
+function drop(i){peers[i]?.close();delete peers[i];delete remoteStreams[i];$('tile'+i)?.remove();$('audio'+i)?.remove()}
+io_.on('signal',async({from,data})=>{if(!local)return;try{const p=peer(from);if(data.c){if(p.remoteDescription)await p.addIceCandidate(data.c);else p.queue.push(data.c);return}await p.setRemoteDescription(data.d);for(const c of p.queue.splice(0))await p.addIceCandidate(c);if(data.d.type==='offer'){await p.setLocalDescription();io_.emit('signal',{to:from,data:{d:p.localDescription}})}}catch(err){console.error('WebRTC signaling error',err);say('Could not establish the call. Leave and rejoin.') }});
+const buttons=on=>{$('videoCall').hidden=$('audioCall').hidden=on;$('hang').hidden=$('mic').hidden=!on;$('cam').hidden=!on||!local?.getVideoTracks().length;$('flipCam').hidden=!on||!local?.getVideoTracks().length;$('mic').textContent='Mute mic';$('cam').textContent='Camera off';$('enableCallAudio').hidden=!on};
 async function startCall(withVideo){
-  const md=navigator.mediaDevices;if(!md)return say('Calls need an HTTPS address');
-  try{local=await md.getUserMedia({audio:true,video:withVideo?{facingMode:'user'}:false})}
-  catch(err){if(withVideo){try{local=await md.getUserMedia({audio:true,video:false});say('Camera unavailable; joined audio-only')}catch{return say('Allow microphone access to join')}}else return say('Allow microphone access to join')}
-  if(local.getVideoTracks().length)tile(myId,local,true);buttons(true);$('cam').hidden=!local.getVideoTracks().length;$('flipCam').hidden=!local.getVideoTracks().length;
-  io_.emit('call',true,async ids=>{for(const i of ids){const p=peer(i);await p.setLocalDescription();io_.emit('signal',{to:i,data:{d:p.localDescription}})}});
+  if(local)return say('You are already in a call.');const md=navigator.mediaDevices;if(!md?.getUserMedia)return say('Calls require HTTPS and microphone permissions.');
+  try{const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:true};try{local=await md.getUserMedia({audio,video:withVideo?{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}}:false})}catch(err){if(!withVideo)throw err;local=await md.getUserMedia({audio,video:false});say('Camera unavailable; joined with microphone only.')}}
+  catch(err){local=null;console.error('getUserMedia failed',err);return say(err?.name==='NotAllowedError'?'Allow microphone access in browser settings, then try again.':'Could not access your microphone. Check that it is connected and available.')}
+  const track=local.getVideoTracks()[0];if(track){cameraFacing=track.getSettings?.().facingMode||'user';tile(myId,local,true)}buttons(true);
+  io_.emit('call',withVideo?'video':'audio',async ids=>{for(const i of ids){try{const p=peer(i);await p.setLocalDescription();io_.emit('signal',{to:i,data:{d:p.localDescription}})}catch(err){console.error('Offer failed',err)}}});
+  say(withVideo?'Video call started. Waiting for participants…':'Voice call started. Waiting for participants…');
 }
 $('videoCall').onclick=()=>startCall(true);$('audioCall').onclick=()=>startCall(false);
 async function flipCamera(){
-  if(!local)return;const old=local.getVideoTracks()[0];if(!old)return say('No camera is active');
-  const facing=cameraFacing==='environment'?'user':'environment';
-  try{const nextStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});const next=nextStream.getVideoTracks()[0];
-    for(const p of Object.values(peers)){const sender=p.getSenders().find(x=>x.track?.kind==='video');if(sender)await sender.replaceTrack(next)}
-    local.removeTrack(old);old.stop();local.addTrack(next);cameraFacing=facing;tile(myId,local,true);say(facing==='environment'?'Rear camera selected':'Front camera selected');
-  }catch{say('Could not switch camera on this device')}
+  if(!local)return;const old=local.getVideoTracks()[0];if(!old)return say('No camera is active.');const facing=cameraFacing==='environment'?'user':'environment';
+  try{const devices=await navigator.mediaDevices.enumerateDevices(),cams=devices.filter(d=>d.kind==='videoinput'),current=old.getSettings?.().deviceId;const other=cams.find(d=>d.deviceId!==current&&(facing==='environment'?/back|rear|environment/i.test(d.label):/front|user|facetime/i.test(d.label)))||cams.find(d=>d.deviceId!==current);const constraints=other?{deviceId:{exact:other.deviceId}}:{facingMode:{ideal:facing}};const stream=await navigator.mediaDevices.getUserMedia({video:constraints,audio:false});const next=stream.getVideoTracks()[0];if(!next)throw new Error('No replacement camera');await Promise.all(Object.values(peers).flatMap(p=>p.getSenders().filter(s=>s.track?.kind==='video').map(s=>s.replaceTrack(next))));local.removeTrack(old);old.stop();local.addTrack(next);cameraFacing=next.getSettings?.().facingMode||facing;tile(myId,local,true);say(cameraFacing==='environment'?'Rear camera selected.':'Front camera selected.')}
+  catch(err){console.error('Camera switch failed',err);say('Could not switch camera. Check camera permissions and device availability.')}
 }
 $('flipCam').onclick=flipCamera;
-function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;$('cams').replaceChildren();buttons(false)}
+function hang(){if(!local)return;Object.keys(peers).forEach(drop);local.getTracks().forEach(t=>t.stop());local=null;$('cams').replaceChildren();document.querySelectorAll('.remote-audio').forEach(a=>a.remove());buttons(false)}
 $('hang').onclick=()=>{hang();io_.emit('call',false)};
-$('mic').onclick=()=>{const t=local?.getAudioTracks()[0];if(t){t.enabled=!t.enabled;$('mic').textContent=t.enabled?'Mute mic':'Unmute mic'}};
-$('cam').onclick=()=>{const t=local?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;$('cam').textContent=t.enabled?'Camera off':'Camera on'}};
+$('mic').onclick=()=>{const tracks=local?.getAudioTracks()||[];if(!tracks.length)return say('No microphone track is available.');const enabled=!tracks[0].enabled;tracks.forEach(t=>t.enabled=enabled);$('mic').textContent=enabled?'Mute mic':'Unmute mic'};
+$('cam').onclick=()=>{const tracks=local?.getVideoTracks()||[];if(!tracks.length)return say('No camera is active.');const enabled=!tracks[0].enabled;tracks.forEach(t=>t.enabled=enabled);$('cam').textContent=enabled?'Camera off':'Camera on'};
+$('enableCallAudio').onclick=()=>{document.querySelectorAll('.remote-audio').forEach(a=>a.play().catch(()=>{}));say('Call audio enabled.')};

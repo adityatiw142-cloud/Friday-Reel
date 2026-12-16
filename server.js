@@ -7,7 +7,7 @@ const id=()=>crypto.randomBytes(9).toString('base64url');
 app.use(express.static(__dirname+'/public'));
 app.get('/config',(q,r)=>r.json({iceServers:[{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URL?[{urls:process.env.TURN_URL,username:process.env.TURN_USER,credential:process.env.TURN_PASS}]:[])]}));
 const hash=p=>p?crypto.createHash('sha256').update(String(p)).digest('hex'):'';
-const users=r=>[...(io.sockets.adapter.rooms.get(r)||[])].map(s=>io.sockets.sockets.get(s).data).map(({id,name,role,call})=>({id,name,role,call}));
+const users=r=>[...(io.sockets.adapter.rooms.get(r)||[])].map(id=>io.sockets.sockets.get(id)?.data).filter(Boolean).map(({id,name,role,call,callMode})=>({id,name,role,call,callMode}));
 const now=s=>({...s,t:s.on?s.t+(Date.now()-s.at)/1000*(s.rate||1):s.t});
 io.on('connection',s=>{
   const d=s.data;d.id=s.id;
@@ -58,8 +58,8 @@ io.on('connection',s=>{
     R().host=u.data.key;R().mods=R().mods.filter(k=>k!==u.data.key).concat(d.key);u.data.role='host';d.role='mod';save();list();
   });
   s.on('react',e=>{if(R())io.to(d.room).emit('react',String(e).slice(0,4))});
-  s.on('call',(on,ack)=>{if(!R())return;d.call=!!on;if(on&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
+  s.on('call',(mode,ack)=>{if(!R())return;const active=mode===true||mode==='audio'||mode==='video';d.call=active;d.callMode=active?(mode==='video'?'video':'audio'):null;if(active&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
-  s.on('disconnect',()=>{if(d.room){note(d.name+' left');list()}});
+  s.on('disconnect',()=>{if(d.room){d.call=false;d.callMode=null;note(d.name+' left');list()}});
 });
 server.listen(process.env.PORT||3000,()=>console.log('NotMonday running'));

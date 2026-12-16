@@ -30,3 +30,7 @@ The app can open NetMirror in a separate tab and share external website links wi
 Deploy as a Node web service with WebSocket support (for example Render). Use HTTPS for camera/microphone access. Configure a TURN server for more reliable WebRTC calls across restrictive networks.
 
 Optional environment variables: `PORT`, `DATA_FILE`, `TURN_URL`, `TURN_USER`, `TURN_PASS`. Room settings persist in `DATA_FILE`; use a persistent disk if your hosting plan supports it.
+
+
+## Voice and video calls
+Calls use browser WebRTC media capture and peer-to-peer audio/video. Serve over HTTPS (Render does this automatically), grant microphone/camera permissions, and configure a TURN provider using `TURN_URL`, `TURN_USER`, and `TURN_PASS` on Render for reliable connections across restrictive networks. STUN alone cannot guarantee connectivity on every network.
