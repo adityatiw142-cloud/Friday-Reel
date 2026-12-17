@@ -40,3 +40,14 @@ dock.addEventListener('pointerdown',e=>{
 },true);
 const css=document.createElement('style');css.textContent='#callDock{backdrop-filter:none;transition:none;cursor:grab;will-change:transform}';document.head.append(css);
 })();
+
+function linkOnlyView(){
+  if((window.linkCode||'').startsWith('join=')){
+    const el=id=>document.getElementById(id),pass=el('joinPass').parentNode;
+    const only=on=>{for(const e of [document.querySelector('.tabs'),el('joinCode').parentNode,pass])e.hidden=on};
+    only(true);
+    new MutationObserver(()=>{if(el('status').textContent.includes('right password')){pass.hidden=false;pass.open=true}}).observe(el('status'),{childList:true});
+    el('leaveParty').addEventListener('click',()=>only(false));
+    io_.on('room-removed',()=>only(false));
+  }
+};linkOnlyView();

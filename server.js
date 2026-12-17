@@ -46,7 +46,7 @@ io.on('connection',s=>{
     if(R.pass&&R.host!==key&&!R.mods.includes(key)&&hash(m.password)!==R.pass)return ack({error:'This room needs the right password'});
     const displayName=String(m.name||'Friend').trim().slice(0,30)||'Friend';
     R.names=R.names||{};const nameTaken=Object.entries(R.names).some(([k,n])=>k!==key&&String(n).toLocaleLowerCase()===displayName.toLocaleLowerCase());const duplicate=[...(io.sockets.adapter.rooms.get(code)||[])].map(x=>io.sockets.sockets.get(x)?.data?.name).some(n=>String(n||'').toLocaleLowerCase()===displayName.toLocaleLowerCase());
-    if(nameTaken||duplicate||[...pendingJoins.values()].some(x=>x.code===code&&x.key!==key&&x.name.toLocaleLowerCase()===displayName.toLocaleLowerCase()))return ack({error:'That name is already being used in this party. Choose another name.'});
+    if(nameTaken||duplicate||[...pendingJoins.values()].some(x=>x.socket.id!==s.id&&x.code===code&&x.key!==key&&x.name.toLocaleLowerCase()===displayName.toLocaleLowerCase()))return ack({error:'That name is already being used in this party. Choose another name.'});
     const role=R.host===key?'host':R.mods.includes(key)?'mod':'guest';
     if(role==='guest'){
       d.pendingJoin={code,key,name:displayName,ack,roomName:R.name};
