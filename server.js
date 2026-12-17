@@ -77,7 +77,7 @@ io.on('connection',s=>{
   s.on('state',m=>{
     if(!R()||!['yt','file','local','web'].includes(m?.type)||!Number.isFinite(m.t))return;
     const src=String(m.src).slice(0,2000);
-    if(m.type==='yt'?!/^[\w-]{11}$/.test(src):['file','web'].includes(m.type)&&!/^https?:\/\//.test(src))return;
+    if(m.type==='yt'?!/^[\w-]{11}$/.test(src):['file','web'].includes(m.type)&&!/^(https?:\/\/|\/uploads\/[\w-]+\.\w+$)/.test(src))return;
     R().state={type:m.type,src,t:Math.max(0,m.t),on:!!m.on,rate:[0.5,1,1.25,1.5,2].includes(m.rate)?m.rate:1,at:Date.now()};save();io.to(d.room).emit('state',R().state&&now(R().state));
   });
   s.on('theme',t=>{
@@ -153,4 +153,5 @@ io.on('connection',s=>{
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
   s.on('disconnect',()=>{pendingJoins.delete(s.id);if(d.room){const old=d.room;d.call=false;d.callMode=null;note(d.name+' left');list();setTimeout(broadcastLobby,0)}});
 });
+require('./uploads')({app,io,rooms,save});
 server.listen(process.env.PORT||3000,()=>console.log('NotMonday running'));
