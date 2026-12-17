@@ -3,7 +3,7 @@ const MAX_BACKGROUND_LENGTH=1_200_000;
 const app=express(),server=http.createServer(app),io=require('socket.io')(server,{maxHttpBufferSize:1_300_000});
 const FILE=process.env.DATA_FILE||'rooms.json';
 let rooms={};try{rooms=JSON.parse(fs.readFileSync(FILE))}catch{}
-const pendingJoins=new Map();
+const pendingJoins=new Map(),gone=new Map();
 let saveTimer,writing=Promise.resolve();
 const save=()=>{saveTimer||=setTimeout(()=>{saveTimer=null;writing=writing.then(()=>fs.promises.writeFile(FILE,JSON.stringify(rooms))).catch(e=>console.error('save failed',e.message))},1000)};
 for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{try{fs.writeFileSync(FILE,JSON.stringify(rooms))}finally{process.exit(0)}});
@@ -43,12 +43,16 @@ io.on('connection',s=>{
     const R=Object.hasOwn(rooms,code)&&rooms[code];
     if(!R)return ack({error:'That room does not exist'});
     if((R.banned||[]).includes(key))return ack({error:'You are banned from this room.'});
-    if(R.pass&&R.host!==key&&!R.mods.includes(key)&&hash(m.password)!==R.pass)return ack({error:'This room needs the right password'});
+    // someone who was in the room in the last 10 minutes can come straight back
+    const ghosts=[...(io.sockets.adapter.rooms.get(code)||[])].map(x=>io.sockets.sockets.get(x)).filter(x=>x?.data.key===key);
+    const back=m.resume===true&&(ghosts.length>0||gone.get(code+' '+key)>Date.now()-600000);
+    if(back)for(const g of ghosts){g.leave(code);g.data.room=null;g.disconnect(true)}
+    if(R.pass&&!back&&R.host!==key&&!R.mods.includes(key)&&hash(m.password)!==R.pass)return ack({error:'This room needs the right password'});
     const displayName=String(m.name||'Friend').trim().slice(0,30)||'Friend';
     R.names=R.names||{};const nameTaken=Object.entries(R.names).some(([k,n])=>k!==key&&String(n).toLocaleLowerCase()===displayName.toLocaleLowerCase());const duplicate=[...(io.sockets.adapter.rooms.get(code)||[])].map(x=>io.sockets.sockets.get(x)?.data?.name).some(n=>String(n||'').toLocaleLowerCase()===displayName.toLocaleLowerCase());
     if(nameTaken||duplicate||[...pendingJoins.values()].some(x=>x.socket.id!==s.id&&x.code===code&&x.key!==key&&x.name.toLocaleLowerCase()===displayName.toLocaleLowerCase()))return ack({error:'That name is already being used in this party. Choose another name.'});
     const role=R.host===key?'host':R.mods.includes(key)?'mod':'guest';
-    if(role==='guest'){
+    if(role==='guest'&&!back){
       d.pendingJoin={code,key,name:displayName,ack,roomName:R.name};
       pendingJoins.set(s.id,{socket:s,code,key,name:displayName});
       const host=[...(io.sockets.adapter.rooms.get(code)||[])].map(x=>io.sockets.sockets.get(x)).find(x=>x?.data.role==='host');
@@ -151,7 +155,7 @@ io.on('connection',s=>{
   s.on('media-status',m=>{if(!R()||!d.call)return;d.micMuted=!!m?.micMuted;d.cameraOff=!!m?.cameraOff;d.hasCamera=!!m?.hasCamera;list()});
   s.on('call',(mode,ack)=>{if(!R())return;const active=mode===true||mode==='audio'||mode==='video';const requested=mode==='video'?'video':'audio';const existing=users(d.room).find(u=>u.call&&u.id!==s.id);if(active&&existing&&existing.callMode!==requested){if(typeof ack==='function')ack({error:'A '+existing.callMode+' group call is already active. Join that call type instead.'});return;}d.call=active;d.callMode=active?requested:null;if(!active){d.micMuted=false;d.cameraOff=false;d.hasCamera=false;}else{d.micMuted=false;d.hasCamera=requested==='video';d.cameraOff=false;}if(active&&typeof ack==='function')ack(users(d.room).filter(u=>u.call&&u.id!==s.id).map(u=>u.id));list()});
   s.on('signal',m=>{if(R()&&io.sockets.adapter.rooms.get(d.room)?.has(m?.to))io.to(m.to).emit('signal',{from:s.id,data:m.data})});
-  s.on('disconnect',()=>{pendingJoins.delete(s.id);if(d.room){const old=d.room;d.call=false;d.callMode=null;note(d.name+' left');list();setTimeout(broadcastLobby,0)}});
+  s.on('disconnect',()=>{pendingJoins.delete(s.id);if(d.room){gone.set(d.room+' '+d.key,Date.now());const old=d.room;d.call=false;d.callMode=null;note(d.name+' left');list();setTimeout(broadcastLobby,0)}});
 });
 require('./uploads')({app,io,rooms,save});
 server.listen(process.env.PORT||3000,()=>console.log('NotMonday running'));

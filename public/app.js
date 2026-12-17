@@ -59,7 +59,7 @@ let visibility='private';
 const invited=room;
 function lobbyMode(joining){$('startPanel').hidden=joining;$('joinPanel').hidden=!joining;$('tabStart').setAttribute('aria-pressed',!joining);$('tabJoin').setAttribute('aria-pressed',joining)}
 function join(){
-  io_.emit('join',{room,key,name:me,roomName:$('rname').value,customCode:$('customCode').value.trim(),visibility,password:$('joinPanel').hidden?$('pass').value:$('joinPass').value},r=>{
+  io_.emit('join',{room,key,name:me,roomName:$('rname').value,customCode:$('customCode').value.trim(),visibility,password:$('joinPanel').hidden?$('pass').value:$('joinPass').value,resume:!!window.resuming},r=>{
     if(r.error)return say(r.error);
     if(r.pending){say(r.message||'Waiting for the host to approve your request…');return;}
     completeJoin(r);
