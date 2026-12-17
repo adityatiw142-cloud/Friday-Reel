@@ -30,13 +30,14 @@ io.on('connection',s=>{
         return ack({error:'Custom codes must contain 4–12 letters or numbers.'});
       if(requested&&Object.keys(rooms).some(x=>x.toUpperCase()===requested))
         return ack({error:'That room code is already taken. Choose another.'});
-      code=requested||id();
-      while(!requested&&Object.hasOwn(rooms,code))code=id();
+      const shortCode=()=>Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[require('crypto').randomInt(31)]).join('');
+      code=requested||shortCode();
+      while(!requested&&Object.hasOwn(rooms,code))code=shortCode();
       rooms[code]={name:String(m.roomName||'Movie night').slice(0,40),pass:hash(m.password),visibility:m.visibility==='public'?'public':'private',customCode:!!requested,log:[],host:key,mods:[],banned:[],names:{},theme:'plum',backgroundImage:'',externalUrl:'',state:{type:'yt',src:'aqz-KE-bpKQ',t:0,on:false,at:Date.now()}};
       save();
     }
     if(code&&!Object.hasOwn(rooms,code)){
-      const match=Object.keys(rooms).find(x=>rooms[x].customCode&&x.toUpperCase()===code.toUpperCase());
+      const match=Object.keys(rooms).find(x=>x.toUpperCase()===code.toUpperCase());
       if(match)code=match;
     }
     const R=Object.hasOwn(rooms,code)&&rooms[code];
@@ -56,7 +57,7 @@ io.on('connection',s=>{
       return ack({pending:true,message:'Waiting for the host to approve your request.'});
     }
     R.names[key]=displayName;save();Object.assign(d,{room:code,key,name:displayName,role,call:false,micMuted:false,cameraOff:false,hasCamera:false});
-    s.join(code);ack({room:code,key,id:s.id,theme:R.theme,name:R.name,log:R.log||[],externalUrl:R.externalUrl||'',backgroundImage:R.backgroundImage||'',state:now(R.state),hostCode:code});note(d.name+' joined');list();broadcastLobby();
+    s.join(code);ack({room:code,key,id:s.id,theme:R.theme,name:R.name,log:R.log||[],externalUrl:R.externalUrl||'',backgroundImage:R.backgroundImage||'',state:now(R.state),hostCode:code,visibility:R.visibility});note(d.name+' joined');list();broadcastLobby();
   });
   s.on('join-decision',m=>{
     if(d.role!=='host'||!R()||!m||typeof m.id!=='string')return;
@@ -67,7 +68,7 @@ io.on('connection',s=>{
     const room=R();room.names=room.names||{};const duplicate=Object.entries(room.names).some(([k,n])=>k!==req.key&&String(n).toLocaleLowerCase()===req.name.toLocaleLowerCase())||[...(io.sockets.adapter.rooms.get(d.room)||[])].map(x=>io.sockets.sockets.get(x)?.data?.name).some(n=>String(n||'').toLocaleLowerCase()===req.name.toLocaleLowerCase());
     if(duplicate){req.ack({error:'That name is already being used in this party. Choose another name.'});return;}
     room.names[req.key]=req.name;save();Object.assign(target.data,{room:d.room,key:req.key,name:req.name,role:'guest',call:false,micMuted:false,cameraOff:false,hasCamera:false});target.join(d.room);
-    target.emit('join-approved',{room:d.room,key:req.key,id:target.id,theme:room.theme,name:room.name,log:room.log||[],externalUrl:room.externalUrl||'',backgroundImage:room.backgroundImage||'',state:now(room.state),hostCode:d.room});
+    target.emit('join-approved',{room:d.room,key:req.key,id:target.id,theme:room.theme,name:room.name,log:room.log||[],externalUrl:room.externalUrl||'',backgroundImage:room.backgroundImage||'',state:now(room.state),hostCode:d.room,visibility:room.visibility});
     io.to(d.room).emit('chat',{type:'activity',text:req.name+' joined'});io.to(d.room).emit('users',users(d.room));broadcastLobby();
   });
   s.on('lobby-list',()=>s.emit('lobby-rooms',activeRooms()));

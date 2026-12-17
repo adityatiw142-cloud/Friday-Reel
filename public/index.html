@@ -189,7 +189,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:700;background:v
 <button id="enter" type="button">Create private room</button><button id="enterPublic" type="button">Create public room</button>
 </div>
 <div id="joinPanel" class="panel" hidden>
-<label>Room code<input id="joinCode" placeholder="Ask your host for it" autocapitalize="characters" autocomplete="off"></label>
+<label>Room code<input id="joinCode" placeholder="Ask your host for it" autocapitalize="off" spellcheck="false" autocomplete="off"></label>
 <details><summary>Room has a password?</summary><input id="joinPass" type="password" placeholder="Password"></details>
 <button id="joinBtn" type="button">Ask to join</button>
 </div></div>
@@ -253,4 +253,4 @@ let x=0,y=0;bar.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY});
 bar.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)<6)$('side').scrollIntoView({behavior:'smooth'})});
 const dock=$('callDock');delete dock.dataset.dragReady;makeDraggable(dock,$('dockPeople'));
 })();
-</script><script src="reminder.js"></script><script src="icons.js"></script><script src="perf.js"></script><script src="music.js"></script></body></html>
+</script><script src="reminder.js"></script><script src="icons.js"></script><script src="perf.js"></script><script src="music.js"></script><script src="join.js"></script></body></html>

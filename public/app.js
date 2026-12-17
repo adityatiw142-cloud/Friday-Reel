@@ -1,6 +1,6 @@
 const $=i=>document.getElementById(i),vid=$('vid'),io_=io(),peers={};
 let callPipWindow=null;const callCamsNode=$('cams');const callNode=id=>(callPipWindow?.document?.getElementById(id))||document.getElementById(id);
-const fromLink=location.hash.length>1;if(fromLink)history.replaceState(null,'',location.pathname);
+const fromLink=location.hash.length>1;window.linkCode=location.hash.slice(1);if(fromLink)history.replaceState(null,'',location.pathname);
 let room='',me,myId,st,yt,ready=false,shown,ice,local,joined=false,cameraFacing='user';
 let key;try{key=localStorage.getItem('fr')}catch{}
 const say=t=>$('status').textContent=t;
