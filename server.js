@@ -136,6 +136,11 @@ io.on('connection',s=>{
     if(d.role!=='host'||!u||u===s||u.data.room!==d.room)return;
     R().host=u.data.key;R().mods=R().mods.filter(k=>k!==u.data.key).concat(d.key);u.data.role='host';d.role='mod';save();list();
   });
+  s.on('music',src=>{
+    if(!R()||typeof src!=='string'||(src&&!/^https:\/\/(open\.spotify\.com\/embed\/[a-z]+\/[A-Za-z0-9]+|www\.youtube\.com\/embed\/videoseries\?list=[\w-]+)$/.test(src)))return;
+    R().music=src;save();io.to(d.room).emit('music',src);
+  });
+  s.on('music-get',()=>{if(R())s.emit('music',R().music||'')});
   s.on('react',payload=>{
     if(!R())return;
     const emoji=typeof payload==='string'?payload:String(payload?.emoji||'').slice(0,8);
