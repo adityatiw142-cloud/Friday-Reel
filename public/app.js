@@ -12,8 +12,8 @@ async function encodeBackground(file){
   const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas');
   const scale=Math.min(1,1280/bitmap.width,800/bitmap.height);canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
-  let quality=.82,data=canvas.toDataURL('image/jpeg',quality);
-  while(data.length>1_100_000&&quality>.35){quality=Math.max(.35,quality-.08);data=canvas.toDataURL('image/jpeg',quality)}
+  let quality=.72,data=canvas.toDataURL('image/jpeg',quality);
+  while(data.length>350_000&&quality>.35){quality=Math.max(.35,quality-.08);data=canvas.toDataURL('image/jpeg',quality)}
   if(data.length>1_200_000)throw new Error('Image too large after compression');return data;
 }
 $('backgroundImage').onchange=async e=>{

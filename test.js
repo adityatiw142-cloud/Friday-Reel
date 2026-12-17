@@ -26,7 +26,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const sharedImage='data:image/jpeg;base64,AA==';
     const approval=wait(a,'approval-request');b.emit('background-request',{data:sharedImage});const bgReq=await approval;assert.equal(bgReq.id,guest.id);const seenA=wait(a,'background-image'),seenB=wait(b,'background-image');a.emit('background-decision',{id:guest.id,approve:true,data:'ignored'});assert.equal((await seenA).data,sharedImage);assert.equal((await seenB).data,sharedImage);console.log('pass: guest background waits for host approval');
 
-    let p=wait(a,'external-link');a.emit('external-link','https://example.com/watch');assert.equal((await p).url,'https://example.com/watch');console.log('pass: external link sharing');
+    const linkSeen=Promise.all([wait(a,'state'),wait(b,'state')]);let p=wait(a,'external-link');a.emit('external-link','https://example.com/watch');assert.equal((await p).url,'https://example.com/watch');await linkSeen;console.log('pass: external link sharing');
     p=wait(b,'chat');a.emit('chat','hello');assert.equal((await p).text,'hello');console.log('pass: chat');
     const echo=wait(b,'state');p=wait(a,'state');b.emit('state',{type:'yt',src:'aqz-KE-bpKQ',t:5,on:true});assert(Math.abs((await p).t-5)<1);await echo;console.log('pass: shared playback state');
     p=wait(b,'state');a.emit('state',{type:'local',src:'movie.mp4|123',t:3,on:false,rate:1.5});const state=await p;assert.equal(state.type,'local');assert.equal(state.rate,1.5);console.log('pass: local file state sync');

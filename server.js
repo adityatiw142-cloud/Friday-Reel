@@ -4,7 +4,9 @@ const app=express(),server=http.createServer(app),io=require('socket.io')(server
 const FILE=process.env.DATA_FILE||'rooms.json';
 let rooms={};try{rooms=JSON.parse(fs.readFileSync(FILE))}catch{}
 const pendingJoins=new Map();
-const save=()=>fs.writeFileSync(FILE,JSON.stringify(rooms));
+let saveTimer,writing=Promise.resolve();
+const save=()=>{saveTimer||=setTimeout(()=>{saveTimer=null;writing=writing.then(()=>fs.promises.writeFile(FILE,JSON.stringify(rooms))).catch(e=>console.error('save failed',e.message))},1000)};
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{try{fs.writeFileSync(FILE,JSON.stringify(rooms))}finally{process.exit(0)}});
 const id=()=>crypto.randomBytes(9).toString('base64url');
 app.use(express.static(__dirname+'/public'));
 app.get('/config',(q,r)=>r.json({iceServers:[{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URL?[{urls:process.env.TURN_URL,username:process.env.TURN_USER,credential:process.env.TURN_PASS}]:[])]}));
